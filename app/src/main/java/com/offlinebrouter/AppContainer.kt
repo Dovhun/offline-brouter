@@ -13,6 +13,12 @@ import com.offlinebrouter.storage.FileStore
 import com.offlinebrouter.storage.PmtilesBboxPlanner.BBox
 import com.offlinebrouter.storage.PmtilesExtractor
 import com.offlinebrouter.storage.SegmentManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
@@ -41,6 +47,16 @@ class AppContainer private constructor(private val appContext: Context) {
 
     private var server: LocalHttpServer? = null
     private val lifecycleLock = Any()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val backendDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val backendScope = CoroutineScope(SupervisorJob() + backendDispatcher)
+
+    suspend fun startBackendAsync() = withContext(backendDispatcher) { startBackend() }
+
+    fun stopBackendAsync() {
+        backendScope.launch { stopBackend() }
+    }
 
     fun startBackend() = synchronized(lifecycleLock) {
         segmentManager.ensureSeeded()

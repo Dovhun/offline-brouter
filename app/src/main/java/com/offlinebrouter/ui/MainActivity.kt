@@ -1,10 +1,7 @@
 package com.offlinebrouter.ui
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -13,6 +10,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.offlinebrouter.AppContainer
 import com.offlinebrouter.AppLocaleManager
@@ -24,10 +22,11 @@ import com.offlinebrouter.bridge.WebAppBridge
 import com.offlinebrouter.bridge.WebViewSupport
 import com.offlinebrouter.databinding.ActivityMainBinding
 import com.offlinebrouter.nav.LocationCompassProvider
-import com.offlinebrouter.server.LocalHttpServer
 import com.offlinebrouter.storage.ExportManager
 import com.offlinebrouter.storage.PmtilesBboxPlanner.BBox
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -44,10 +43,13 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     private lateinit var navProvider: LocationCompassProvider
     private lateinit var rd5DownloadHelper: Rd5DownloadBridgeHelper
     private lateinit var webModalBackCallback: OnBackPressedCallback
+    private val notifPermission = NotificationPermissionRequester(this) { this }
+    private var startJob: Job? = null
     private var webViewLoaded = false
     private var lastSeenMapsToken = 0L
     private var initialWebUrl: String = AppContainer.LOCAL_BASE_URL
     private var pendingWebUrl: String? = null
+    private var pendingWebUrlFresh = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +60,9 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         initialWebUrl = savedInstanceState?.getString(STATE_WEB_URL)
             ?.takeIf(WebViewSupport::isLocalUrl) ?: AppContainer.LOCAL_BASE_URL
         navProvider = LocationCompassProvider(this, container.bRouterEngine) { binding.webView }
-        rd5DownloadHelper = Rd5DownloadBridgeHelper(this, container, lifecycleScope) { binding.webView }
+        rd5DownloadHelper = Rd5DownloadBridgeHelper(
+            this, container, lifecycleScope, notifPermission::requestOnceIfNeeded,
+        ) { binding.webView }
         setupBackNavigation()
         configureWebView()
         setupControls()
@@ -66,15 +70,17 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val saved = WebViewSupport.pickBestSavedUrl(pendingWebUrl, binding.webView.url)
+        val saved = WebViewSupport.pickBestSavedUrl(pendingWebUrl, binding.webView.url, pendingWebUrlFresh)
         if (saved != null) outState.putString(STATE_WEB_URL, saved)
     }
 
     override fun onStart() {
         super.onStart()
         if (!webViewLoaded) binding.startupProgress.isVisible = true
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { container.startBackend() } }
+        startJob?.cancel()
+        startJob = lifecycleScope.launch {
+            val result = runCatching { container.startBackendAsync() }
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
             binding.startupProgress.isVisible = false
             result.onSuccess {
                 if (!webViewLoaded) {
@@ -85,6 +91,7 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
                     onOfflineLayersChanged()
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 Toast.makeText(this@MainActivity, getString(R.string.main_router_start_failed, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
@@ -92,10 +99,14 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
 
     override fun onResume() {
         super.onResume()
+        pendingWebUrl = null; pendingWebUrlFresh = false
         if (webViewLoaded) binding.webView.evaluateJavascript("window.AppI18n && window.AppI18n.refresh()", null)
     }
 
-    override fun onStop() { super.onStop(); container.stopBackend() }
+    override fun onStop() {
+        startJob?.cancel(); startJob = null
+        super.onStop(); container.stopBackendAsync()
+    }
 
     override fun onDestroy() {
         binding.webView.removeJavascriptInterface(JS_BRIDGE_NAME)
@@ -115,10 +126,14 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     private fun openLanguagePicker() {
         if (isFinishing || isDestroyed) return
         binding.webView.evaluateJavascript("window.location.href") { raw ->
-            WebViewSupport.unwrapJsLocalUrl(raw)?.let { pendingWebUrl = it }
+            val captured = WebViewSupport.unwrapJsLocalUrl(raw)
             if (!isFinishing && !isDestroyed) {
-                AppLocaleManager.showLanguagePicker(this) {
+                AppLocaleManager.showLanguagePicker(
+                    context = this,
+                    onBeforeApply = { pendingWebUrl = captured; pendingWebUrlFresh = captured != null },
+                ) {
                     binding.webView.evaluateJavascript("window.AppI18n && window.AppI18n.refresh()", null)
+                    binding.webView.postDelayed({ pendingWebUrl = null; pendingWebUrlFresh = false }, 2_000L)
                 }
             }
         }
@@ -136,7 +151,6 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         ViewCompat.requestApplyInsets(binding.rootContainer)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val bridge = WebAppBridge(
@@ -158,15 +172,7 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
             onWebModalOpen = ::handleWebModalOpen,
         )
         binding.webView.apply {
-            clearCache(true)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.setGeolocationEnabled(true)
-            settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
+            WebViewSupport.applyLocalWebViewSettings(this)
             addJavascriptInterface(bridge, JS_BRIDGE_NAME)
             webChromeClient = AppWebChromeClient(this@MainActivity)
             webViewClient = WebViewSupport.createLocalOnlyWebViewClient(this@MainActivity)
@@ -203,23 +209,17 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         focusRegionId: String? = null,
         prefillTileId: String? = null,
     ) {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
         if (supportFragmentManager.findFragmentByTag(DataManagerSheet.TAG) != null) return
         DataManagerSheet.newInstance(lat, lon, bbox, initialTab, focusRegionId, prefillTileId)
             .show(supportFragmentManager, DataManagerSheet.TAG)
     }
 
     private fun handleWebDownload(url: String, mimeType: String?) {
-        val parsed = Uri.parse(url)
-        if (parsed.host != LocalHttpServer.BIND_HOST && parsed.host != "localhost") return
+        if (!WebViewSupport.isAllowedLocalOrigin(url)) return
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = java.net.URL(url).openStream().use { it.readBytes() }
-                    val ext = parsed.getQueryParameter("format")?.lowercase() ?: "gpx"
-                    val name = parsed.getQueryParameter("trackname")?.ifBlank { null } ?: "route"
-                    container.exportManager.writeAndCreateShareIntent("$name.$ext", bytes, mimeType ?: "*/*")
-                }
+                runCatching { WebViewSupport.downloadLocalRouteShareIntent(url, mimeType, container.exportManager) }
             }
             result.onSuccess { intent ->
                 startActivity(Intent.createChooser(intent, getString(R.string.main_share_route_chooser)))
@@ -232,7 +232,9 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     private fun showExportRouteDialog(payload: ExportManager.PendingRoute) {
         runOnUiThread {
             try {
-                if (isFinishing || isDestroyed || supportFragmentManager.findFragmentByTag(ExportRouteDialog.TAG) != null) return@runOnUiThread
+                if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved ||
+                    supportFragmentManager.findFragmentByTag(ExportRouteDialog.TAG) != null
+                ) return@runOnUiThread
                 container.exportManager.pendingRoute = payload
                 ExportRouteDialog().show(supportFragmentManager, ExportRouteDialog.TAG)
             } catch (t: Throwable) {

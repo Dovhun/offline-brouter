@@ -21,13 +21,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.offlinebrouter.R
-import com.offlinebrouter.fit.GeoJsonRouteParser
 import com.offlinebrouter.server.BRouterEngine
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -56,9 +56,9 @@ class LocationCompassProvider(
     private var smoothedAzimuthDeg: Double? = null
     private var lastJsPushMs: Long = 0L
 
-    private var cachedGeoJson: String? = null
-    private var cachedParsedRoute: GeoJsonRouteParser.ParsedRoute? = null
-    private var lastMatchedSegment: Int? = null
+    private val routeCache = AsyncRouteCache(bRouterEngine, activity.lifecycleScope) {
+        if (sensorsActive) pushUpdate(force = true)
+    }
 
     private val permLauncher = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -92,7 +92,7 @@ class LocationCompassProvider(
         if (!enabled) {
             hudEnabled = false
             stopSensors()
-            lastMatchedSegment = null
+            routeCache.reset()
             return
         }
         if (!hasLocationPermission()) {
@@ -180,9 +180,7 @@ class LocationCompassProvider(
         lastJsPushMs = now
 
         val heading = smoothedAzimuthDeg ?: if (loc.hasBearing()) loc.bearing.toDouble() else Double.NaN
-        val route = resolveActiveRoute()
-        val progress = RouteProgressMath.compute(route, loc.latitude, loc.longitude, lastMatchedSegment)
-        lastMatchedSegment = progress?.matchedSegmentIndex
+        val progress = routeCache.computeProgress(loc.latitude, loc.longitude)
 
         val payload = JSONObject().apply {
             put("lat", loc.latitude)
@@ -198,22 +196,6 @@ class LocationCompassProvider(
             }
         }.toString()
         evalJs("window.NavHud && window.NavHud.update($payload)")
-    }
-
-    private fun resolveActiveRoute(): GeoJsonRouteParser.ParsedRoute? {
-        val geo = bRouterEngine.lastGeoJsonRoute?.geoJson
-        if (geo == null) {
-            cachedGeoJson = null
-            cachedParsedRoute = null
-            lastMatchedSegment = null
-            return null
-        }
-        if (geo !== cachedGeoJson) {
-            cachedGeoJson = geo
-            cachedParsedRoute = runCatching { GeoJsonRouteParser.parse(geo) }.getOrNull()
-            lastMatchedSegment = null
-        }
-        return cachedParsedRoute
     }
 
     private fun hasLocationPermission(): Boolean =

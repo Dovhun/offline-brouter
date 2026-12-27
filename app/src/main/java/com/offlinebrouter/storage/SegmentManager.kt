@@ -1,6 +1,7 @@
 package com.offlinebrouter.storage
 
 import android.content.Context
+import com.offlinebrouter.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,15 +28,21 @@ class SegmentManager(private val context: Context) {
         File(profilesDir, "custom").mkdirs()
         tilesDir.mkdirs()
 
+        val prefs = context.getSharedPreferences(SEED_PREFS_NAME, Context.MODE_PRIVATE)
+        val versionChanged = prefs.getInt(KEY_SEEDED_VERSION, -1) != BuildConfig.VERSION_CODE
+
         val assetFiles = context.assets.list(ASSET_PROFILES_DIR) ?: return
         for (fileName in assetFiles) {
             val target = File(profilesDir, fileName)
-            if (target.isFile && target.length() > 0L) continue
+            if (!versionChanged && target.isFile && target.length() > 0L) continue
             val tmp = File(profilesDir, "$fileName.tmp")
             context.assets.open("$ASSET_PROFILES_DIR/$fileName").use { input ->
                 FileOutputStream(tmp).use { output -> input.copyTo(output) }
             }
             FileStoreRules.atomicReplace(tmp, target)
+        }
+        if (versionChanged) {
+            prefs.edit().putInt(KEY_SEEDED_VERSION, BuildConfig.VERSION_CODE).apply()
         }
     }
 
@@ -84,5 +91,7 @@ class SegmentManager(private val context: Context) {
     companion object {
         const val SEGMENTS_BASE_URL = "https://brouter.de/brouter/segments4/"
         private const val ASSET_PROFILES_DIR = "brouter/profiles2"
+        private const val SEED_PREFS_NAME = "offline_brouter_seed"
+        private const val KEY_SEEDED_VERSION = "seeded_version_code"
     }
 }

@@ -8,17 +8,25 @@ import org.junit.Test
 class AppWebChromeClientTest {
 
     @Test
-    fun `isAllowedLocalOrigin allows loopback HTTP origins and denies external or malformed origins`() {
-        assertTrue(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1"))
+    fun `isAllowedLocalOrigin allows loopback HTTP origins on app port and denies others`() {
         assertTrue(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1:17777"))
         assertTrue(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1:17777/"))
         assertTrue(AppWebChromeClient.isAllowedLocalOrigin("http://localhost:17777"))
-        assertTrue(AppWebChromeClient.isAllowedLocalOrigin("HTTP://LOCALHOST/"))
+        assertTrue(AppWebChromeClient.isAllowedLocalOrigin("HTTP://LOCALHOST:17777/"))
+        assertTrue(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1:17777/brouter?lonlats=1,2|3,4"))
 
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin(null))
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin(""))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("HTTP://LOCALHOST/"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1:8080"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://localhost:17778/"))
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin("https://127.0.0.1:17777"))
-        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1.evil.example"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("file://localhost/etc/passwd"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("file://localhost:17777/etc/passwd"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://user@127.0.0.1:17777/"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1:17777@evil.example/"))
+        assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://127.0.0.1.evil.example:17777"))
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin("http://192.168.1.10:17777"))
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin("https://brouter.de"))
         assertFalse(AppWebChromeClient.isAllowedLocalOrigin("file:///android_asset/web/index.html"))

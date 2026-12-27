@@ -1,6 +1,7 @@
 package com.offlinebrouter.ble
 
 import com.offlinebrouter.fit.FitCrc16
+import kotlinx.coroutines.CancellationException
 
 /**
  * Pure-JVM state machine orchestrating Garmin ML/MLR handshake and GFDI FIT course upload.
@@ -85,6 +86,7 @@ class GarminUploadSession(
             return Result.success(Unit)
         } catch (probe: ChannelProbeException) {
             throw probe
+        } catch (ce: CancellationException) { throw ce
         } catch (t: Throwable) {
             val reason = t.message?.ifBlank { null } ?: t.javaClass.simpleName
             trace.logEvent("FAILED: $reason")

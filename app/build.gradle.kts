@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -6,26 +7,47 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
-    val propsFile = rootProject.file("keystore.properties")
-    if (propsFile.isFile) {
-        FileInputStream(propsFile).use { load(it) }
+    if (keystorePropsFile.isFile) {
+        FileInputStream(keystorePropsFile).use { load(it) }
     }
 }
 
 fun resolveSigningProp(propKey: String, envKey: String): String? =
-    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotBlank() }
 
 val releaseStorePath = resolveSigningProp("storeFile", "RELEASE_STORE_FILE")
 val releaseStorePassword = resolveSigningProp("storePassword", "RELEASE_STORE_PASSWORD")
 val releaseKeyAlias = resolveSigningProp("keyAlias", "RELEASE_KEY_ALIAS")
 val releaseKeyPassword = resolveSigningProp("keyPassword", "RELEASE_KEY_PASSWORD")
 val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }?.takeIf { it.isFile }
+val hasAnySigningInput = keystorePropsFile.isFile ||
+    releaseStorePath != null ||
+    releaseStorePassword != null ||
+    releaseKeyAlias != null ||
+    releaseKeyPassword != null
 val hasReleaseSigning = releaseStoreFile != null &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+
+if (hasAnySigningInput && !hasReleaseSigning) {
+    val problems = buildList {
+        if (releaseStorePath == null) {
+            add("storeFile / RELEASE_STORE_FILE (missing)")
+        } else if (releaseStoreFile == null) {
+            add("storeFile / RELEASE_STORE_FILE (file not found)")
+        }
+        if (releaseStorePassword == null) add("storePassword / RELEASE_STORE_PASSWORD (missing)")
+        if (releaseKeyAlias == null) add("keyAlias / RELEASE_KEY_ALIAS (missing)")
+        if (releaseKeyPassword == null) add("keyPassword / RELEASE_KEY_PASSWORD (missing)")
+    }
+    throw GradleException(
+        "Incomplete or invalid release signing configuration: ${problems.joinToString(", ")}",
+    )
+}
 
 if (!hasReleaseSigning) {
     logger.lifecycle(
@@ -41,8 +63,12 @@ android {
         applicationId = "com.offlinebrouter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
+    }
+
+    androidResources {
+        localeFilters += listOf("en", "uk")
     }
 
     signingConfigs {
@@ -99,7 +125,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.webkit:webkit:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     implementation("org.nanohttpd:nanohttpd:2.3.1")

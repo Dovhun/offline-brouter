@@ -28,12 +28,16 @@
 
     function loadOutdoorStyleSync() {
         if (styleCache) return JSON.parse(JSON.stringify(styleCache));
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', ORIGIN + '/styles/outdoor.json', false);
-        xhr.send(null);
-        if (xhr.status >= 200 && xhr.status < 300) {
-            styleCache = JSON.parse(xhr.responseText);
-            return JSON.parse(JSON.stringify(styleCache));
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', ORIGIN + '/styles/outdoor.json', false);
+            xhr.send(null);
+            if (xhr.status >= 200 && xhr.status < 300) {
+                styleCache = JSON.parse(xhr.responseText);
+                return JSON.parse(JSON.stringify(styleCache));
+            }
+        } catch (_e) {
+            return null;
         }
         return null;
     }

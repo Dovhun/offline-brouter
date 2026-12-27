@@ -39,6 +39,7 @@ class CombinedRegionDownloader(
 
     @Volatile
     private var cachedProtomapsUrl: String? = null
+    fun peekCachedProtomapsUrl(): String? = cachedProtomapsUrl
 
     private fun lctx(): Context = AppLocaleManager.localizedContext(appContext)
     private fun lang(): String = AppLocaleManager.effectiveLanguage(appContext)

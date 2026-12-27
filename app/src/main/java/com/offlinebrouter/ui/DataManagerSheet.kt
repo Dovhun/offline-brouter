@@ -1,14 +1,10 @@
 package com.offlinebrouter.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -40,7 +36,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
     private var profileSection: ProfileSection? = null
     private var advancedSection: AdvancedSection? = null
     private var pendingTileSlot: TileSlot = TileSlot.BASE
-    private var notifPrompted = false
+    private val notifPermission = NotificationPermissionRequester(this) { requireContext() }
 
     private val pmtilesPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -52,8 +48,17 @@ class DataManagerSheet : BottomSheetDialogFragment() {
             if (uri != null) profileSection?.onBrfUriSelected(uri)
         }
 
-    private val notifPermLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_PENDING_TILE_SLOT)?.let { name ->
+            pendingTileSlot = runCatching { TileSlot.valueOf(name) }.getOrDefault(TileSlot.BASE)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_TILE_SLOT, pendingTileSlot.name)
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = SheetDataManagerBinding.inflate(inflater, container, false)
@@ -85,6 +90,9 @@ class DataManagerSheet : BottomSheetDialogFragment() {
             downloadStateHolder = container.downloadStateHolder,
             viewportBbox = bbox,
             prefillTileId = prefillTileId,
+            isOnlineProvider = container::isDeviceOnline,
+            cachedProtomapsUrlProvider = container.combinedDownloader::peekCachedProtomapsUrl,
+            protomapsUrlResolver = { container.combinedDownloader.resolveProtomapsUrl() },
             onPickSaf = { slot -> pendingTileSlot = slot; pmtilesPicker.launch(arrayOf("*/*")) },
             onDataChanged = onDataChanged,
         )
@@ -116,7 +124,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
         setupTabs(initialTab)
         // Request POST_NOTIFICATIONS once on sheet open rather than when tapping Download
         // so starting the ForegroundService is never interrupted by a permission dialog.
-        requestNotificationPermissionIfNeeded()
+        notifPermission.requestOnceIfNeeded()
     }
 
     override fun onResume() {
@@ -152,15 +160,6 @@ class DataManagerSheet : BottomSheetDialogFragment() {
                 }
             }
         }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (notifPrompted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.POST_NOTIFICATIONS)
-            == PackageManager.PERMISSION_GRANTED
-        ) return
-        notifPrompted = true
-        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun setupTabs(initialTab: Int) {
@@ -210,6 +209,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
         private const val ARG_INITIAL_TAB = "initial_tab"
         private const val ARG_FOCUS_REGION = "focus_region"
         private const val ARG_PREFILL_TILE = "prefill_tile"
+        private const val STATE_PENDING_TILE_SLOT = "pending_tile_slot"
 
         fun newInstance(
             lat: Double,

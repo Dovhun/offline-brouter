@@ -21,6 +21,7 @@ class Rd5DownloadBridgeHelper(
     private val context: Context,
     private val container: AppContainer,
     private val scope: CoroutineScope,
+    private val onBeforeStart: () -> Unit = {},
     private val webViewProvider: () -> WebView?,
 ) {
     private var collectorJob: Job? = null
@@ -67,7 +68,15 @@ class Rd5DownloadBridgeHelper(
             lctx.getString(R.string.dl_title_multi_segments, missing.size)
         }
         emit("running", headline = initialHeadline, detail = lctx.getString(R.string.download_starting))
-        RegionDownloadService.startSegments(context, missing)
+        onBeforeStart()
+        if (!RegionDownloadService.startSegments(context, missing)) {
+            tracking = false
+            seenRunning = false
+            val msg = holder.state.value.message
+                ?.removePrefix("Failed: ")?.removePrefix("Помилка: ")?.ifBlank { null }
+                ?: lctx.getString(R.string.rd5_inline_failed_default)
+            emit("failed", message = msg)
+        }
     }
 
     fun cancel() {

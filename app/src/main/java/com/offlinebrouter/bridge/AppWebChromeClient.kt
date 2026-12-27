@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import java.net.URI
 
 /**
  * WebChromeClient supporting:
@@ -166,13 +165,8 @@ class AppWebChromeClient(
     companion object {
         private const val JS_LOG_TAG = "WebViewJS"
 
-        /** Pure-JVM allowlist: permits only local loopback HTTP origins (127.0.0.1 or localhost). */
-        fun isAllowedLocalOrigin(origin: String?): Boolean {
-            if (origin.isNullOrBlank()) return false
-            val uri = runCatching { URI(origin.trim()) }.getOrNull() ?: return false
-            val scheme = uri.scheme?.lowercase() ?: return false
-            val host = uri.host?.lowercase() ?: return false
-            return scheme == "http" && (host == "127.0.0.1" || host == "localhost")
-        }
+        /** Pure-JVM allowlist: permits only local loopback HTTP origins on the app's port. */
+        fun isAllowedLocalOrigin(origin: String?): Boolean =
+            WebViewSupport.isAllowedLocalOrigin(origin)
     }
 }

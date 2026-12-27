@@ -33,18 +33,25 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
 
     private lateinit var exportManager: ExportManager
     private var parsedRoute: GeoJsonRouteParser.ParsedRoute? = null
-    private var pendingSaveBytes: ByteArray? = null
-    private var pendingSaveName: String = "course.fit"
 
     private val saveFitLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument(ExportManager.MIME_FIT)) { uri ->
-            val bytes = pendingSaveBytes ?: return@registerForActivityResult
-            if (uri == null) return@registerForActivityResult
+            val mgr = AppContainer.from(requireContext()).exportManager
+            if (uri == null) {
+                mgr.pendingSaveCourse = null
+                return@registerForActivityResult
+            }
+            val course = mgr.pendingSaveCourse
+            mgr.pendingSaveCourse = null
+            if (course == null) {
+                Toast.makeText(requireContext(), R.string.export_no_route, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
             viewLifecycleOwner.lifecycleScope.launch {
-                val res = withContext(Dispatchers.IO) { runCatching { exportManager.writeBytesToUri(uri, bytes) } }
+                val res = withContext(Dispatchers.IO) { runCatching { mgr.writeBytesToUri(uri, course.bytes) } }
                 res.onSuccess {
-                    val kb = (bytes.size / 1024.0).coerceAtLeast(0.1)
-                    Toast.makeText(requireContext(), getString(R.string.export_saved_fmt, pendingSaveName, kb), Toast.LENGTH_LONG).show()
+                    val kb = (course.bytes.size / 1024.0).coerceAtLeast(0.1)
+                    Toast.makeText(requireContext(), getString(R.string.export_saved_fmt, course.fileName, kb), Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
                     Toast.makeText(requireContext(), getString(R.string.export_save_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
                 }
@@ -139,8 +146,7 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
                     FitAction.BLE_UPLOAD -> launchBleUpload(encoded)
                     FitAction.OPEN_GARMIN_CONNECT -> openInGarminConnect(encoded)
                     FitAction.SAVE_SAF -> {
-                        pendingSaveBytes = encoded.bytes
-                        pendingSaveName = encoded.fileName
+                        exportManager.pendingSaveCourse = encoded
                         saveFitLauncher.launch(encoded.fileName)
                     }
                     FitAction.SHARE -> shareEncodedFit(encoded)
@@ -153,7 +159,9 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
 
     private fun launchBleUpload(encoded: ExportManager.EncodedCourse) {
         exportManager.pendingFitUpload = encoded
+        if (!isAdded) return
         val fm = parentFragmentManager
+        if (fm.isStateSaved) return
         dismissAllowingStateLoss()
         if (fm.findFragmentByTag(BleUploadDialog.TAG) == null) {
             BleUploadDialog().show(fm, BleUploadDialog.TAG)
@@ -183,24 +191,33 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
     }
 
     private fun shareEncodedFit(encoded: ExportManager.EncodedCourse) {
-        runCatching {
-            val intent = exportManager.writeAndCreateShareIntent(
-                encoded.fileName, encoded.bytes, ExportManager.MIME_FIT,
-            )
-            startActivity(Intent.createChooser(intent, getString(R.string.share_fit_button)))
-        }.onFailure { err ->
-            Toast.makeText(requireContext(), getString(R.string.export_share_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    exportManager.writeAndCreateShareIntent(encoded.fileName, encoded.bytes, ExportManager.MIME_FIT)
+                }
+            }
+            res.onSuccess { intent ->
+                startActivity(Intent.createChooser(intent, getString(R.string.share_fit_button)))
+            }.onFailure { err ->
+                Toast.makeText(requireContext(), getString(R.string.export_share_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     private fun shareGpx(pending: ExportManager.PendingRoute) {
         val name = binding.courseNameInput.text?.toString().orEmpty().ifBlank { getString(R.string.export_default_name) }
-        runCatching { exportManager.createGpxShareIntent(name, pending.gpx, parsedRoute) }
-            .onSuccess { intent ->
+        val route = parsedRoute
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { exportManager.createGpxShareIntent(name, pending.gpx, route) }
+            }
+            res.onSuccess { intent ->
                 startActivity(Intent.createChooser(intent, getString(R.string.share_gpx_button)))
             }.onFailure { err ->
                 Toast.makeText(requireContext(), getString(R.string.export_gpx_share_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
+        }
     }
 
     private fun setButtonsEnabled(enabled: Boolean) {

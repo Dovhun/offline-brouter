@@ -119,6 +119,65 @@ class RouteProgressMathTest {
         assertEquals(0.0, snap!!.remainingAscentMeters, 0.001)
     }
 
+    @Test
+    fun `skips global scan when on-track within local window and runs global scan when off-track`() {
+        // 300-point route (~33 km north-bound)
+        val coords = (0..300).map { i -> Triple(49.000 + i * 0.001, 25.000, 200.0 + i) }
+        val route = buildRoute(coords)
+
+        // On-track near segment 12 with previousSegmentIndex = 10 -> local window only, no global scan
+        val onTrack = RouteProgressMath.computeWithStats(route, 49.0124, 25.000, previousSegmentIndex = 10)
+        assertNotNull(onTrack.snapshot)
+        assertFalse("On-track update must skip full global scan", onTrack.didGlobalScan)
+        assertTrue("Scanned segments (${onTrack.scannedSegments}) must be far below full route (300)", onTrack.scannedSegments < 100)
+        assertEquals(12, onTrack.snapshot!!.matchedSegmentIndex)
+
+        // Jump far away to segment 250 -> local window is > 50 m away -> falls back to global scan
+        val jumped = RouteProgressMath.computeWithStats(route, 49.2504, 25.000, previousSegmentIndex = 10)
+        assertNotNull(jumped.snapshot)
+        assertTrue("Off-local-window jump must trigger global scan", jumped.didGlobalScan)
+        assertEquals(250, jumped.snapshot!!.matchedSegmentIndex)
+    }
+
+    @Test
+    fun `ProgressCache reuses snapshot on repeated compass ticks and recomputes on GPS or route change`() {
+        val route1 = buildRoute(
+            listOf(
+                Triple(49.000, 25.000, 100.0),
+                Triple(49.002, 25.000, 140.0),
+                Triple(49.004, 25.000, 180.0),
+            ),
+        )
+        val route2 = buildRoute(
+            listOf(
+                Triple(49.000, 25.000, 100.0),
+                Triple(49.002, 25.000, 120.0),
+            ),
+        )
+        val cache = RouteProgressMath.ProgressCache()
+
+        val first = cache.getOrCompute(route1, 49.001, 25.000)
+        assertNotNull(first)
+        assertEquals(1, cache.recomputeCount)
+
+        // 20 compass ticks with identical GPS fix and route must not recompute
+        repeat(20) {
+            val cached = cache.getOrCompute(route1, 49.001, 25.000)
+            assertEquals(first, cached)
+        }
+        assertEquals(1, cache.recomputeCount)
+
+        // New GPS fix triggers recompute
+        val moved = cache.getOrCompute(route1, 49.003, 25.000)
+        assertNotNull(moved)
+        assertEquals(2, cache.recomputeCount)
+        assertTrue(moved!!.remainingDistanceMeters < first!!.remainingDistanceMeters)
+
+        // New route instance triggers recompute even at identical coordinates
+        cache.getOrCompute(route2, 49.003, 25.000)
+        assertEquals(3, cache.recomputeCount)
+    }
+
     private fun buildRoute(coords: List<Triple<Double, Double, Double>>): ParsedRoute {
         val pts = ArrayList<TrackPoint>(coords.size)
         var cumDist = 0.0

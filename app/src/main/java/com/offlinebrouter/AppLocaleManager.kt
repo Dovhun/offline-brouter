@@ -95,7 +95,11 @@ object AppLocaleManager {
         return context.createConfigurationContext(config)
     }
 
-    fun showLanguagePicker(context: Context, onModeApplied: (Mode) -> Unit) {
+    fun showLanguagePicker(
+        context: Context,
+        onBeforeApply: () -> Unit = {},
+        onModeApplied: (Mode) -> Unit,
+    ) {
         val modes = arrayOf(Mode.SYSTEM, Mode.UK, Mode.EN)
         val labels = arrayOf(
             context.getString(R.string.lang_system),
@@ -109,6 +113,7 @@ object AppLocaleManager {
                 val chosen = modes[which]
                 dialog.dismiss()
                 if (chosen != getMode(context)) {
+                    onBeforeApply()
                     setMode(context, chosen)
                     onModeApplied(chosen)
                 }

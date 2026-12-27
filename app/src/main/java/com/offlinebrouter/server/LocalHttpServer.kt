@@ -6,7 +6,7 @@ import java.io.File
 import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -69,8 +69,12 @@ class LocalHttpServer(
     }
 
     private fun handleRouteRequest(session: IHTTPSession): Response {
+        if (isDisallowedOrigin(session)) return corsText(Status.FORBIDDEN, "Forbidden origin")
         val params = LinkedHashMap<String, String>()
-        if (session.method == Method.POST) runCatching { session.parseBody(HashMap()) }
+        if (session.method == Method.POST) {
+            checkContentLengthLimit(session, MAX_ROUTE_POST_BYTES, "Route request exceeds max size")?.let { return it }
+            runCatching { session.parseBody(HashMap()) }
+        }
         for ((k, v) in session.parameters) if (v.isNotEmpty()) params[k] = v[0]
         return when (val r = engine.route(params)) {
             is BRouterEngine.RouteResult.Success -> RangeFileResponder.addCorsHeaders(
@@ -83,6 +87,8 @@ class LocalHttpServer(
 
     private fun handleProfileUpload(session: IHTTPSession, uri: String): Response {
         if (session.method != Method.POST) return corsText(Status.METHOD_NOT_ALLOWED, "POST required")
+        if (isDisallowedOrigin(session)) return corsText(Status.FORBIDDEN, "Forbidden origin")
+        checkContentLengthLimit(session, MAX_PROFILE_POST_BYTES, "Profile exceeds max size")?.let { return it }
         val files = HashMap<String, String>()
         try { session.parseBody(files) } catch (e: Exception) {
             return corsText(Status.BAD_REQUEST, e.message ?: "Bad body")
@@ -163,6 +169,17 @@ class LocalHttpServer(
         return if (segments.any { it.isEmpty() || it == "." || it == ".." }) null else raw
     }
 
+    private fun isDisallowedOrigin(session: IHTTPSession): Boolean {
+        val origin = session.headers["origin"] ?: return false
+        return !origin.trim().equals(ALLOWED_ORIGIN, ignoreCase = true)
+    }
+
+    private fun checkContentLengthLimit(session: IHTTPSession, maxBytes: Long, message: String): Response? {
+        val len = session.headers["content-length"]?.trim()?.toLongOrNull()
+        if (len != null && len in 0L..maxBytes) return null
+        return corsText(Status.PAYLOAD_TOO_LARGE, message).apply { addHeader("Connection", "close") }
+    }
+
     private fun hasPathSeparators(name: String): Boolean = name.contains('/') || name.contains('\\')
 
     private fun corsText(status: Response.IStatus, message: String): Response =
@@ -197,6 +214,9 @@ class LocalHttpServer(
     companion object {
         const val BIND_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 17777
+        const val ALLOWED_ORIGIN = "http://$BIND_HOST:$DEFAULT_PORT"
+        const val MAX_ROUTE_POST_BYTES = 64 * 1024L
+        const val MAX_PROFILE_POST_BYTES = BRouterEngine.MAX_PROFILE_CHARS.toLong() * 4L
         private const val SOCKET_READ_TIMEOUT = 5_000
         private val SAFE_FONT_STACK = Regex("^[A-Za-z0-9 _-]{1,64}$")
         private val SAFE_GLYPH_RANGE = Regex("^\\d+-\\d+\\.pbf$")
@@ -204,10 +224,10 @@ class LocalHttpServer(
         private fun createWorkerPool(): ExecutorService {
             val counter = AtomicInteger(1)
             return ThreadPoolExecutor(
-                4, 32, 10L, TimeUnit.SECONDS, SynchronousQueue(),
+                16, 32, 10L, TimeUnit.SECONDS, LinkedBlockingQueue(64),
                 { r -> Thread(r, "local-http-${counter.getAndIncrement()}").apply { isDaemon = true } },
                 ThreadPoolExecutor.CallerRunsPolicy(),
-            )
+            ).apply { allowCoreThreadTimeOut(true) }
         }
     }
 }
