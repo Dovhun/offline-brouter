@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -6,10 +7,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
-    val propsFile = rootProject.file("keystore.properties")
-    if (propsFile.isFile) {
-        FileInputStream(propsFile).use { load(it) }
+    if (keystorePropsFile.isFile) {
+        FileInputStream(keystorePropsFile).use { load(it) }
     }
 }
 
@@ -22,10 +23,31 @@ val releaseStorePassword = resolveSigningProp("storePassword", "RELEASE_STORE_PA
 val releaseKeyAlias = resolveSigningProp("keyAlias", "RELEASE_KEY_ALIAS")
 val releaseKeyPassword = resolveSigningProp("keyPassword", "RELEASE_KEY_PASSWORD")
 val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }?.takeIf { it.isFile }
+val hasAnySigningInput = keystorePropsFile.isFile ||
+    releaseStorePath != null ||
+    releaseStorePassword != null ||
+    releaseKeyAlias != null ||
+    releaseKeyPassword != null
 val hasReleaseSigning = releaseStoreFile != null &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+
+if (hasAnySigningInput && !hasReleaseSigning) {
+    val problems = buildList {
+        if (releaseStorePath == null) {
+            add("storeFile / RELEASE_STORE_FILE (missing)")
+        } else if (releaseStoreFile == null) {
+            add("storeFile / RELEASE_STORE_FILE (file not found)")
+        }
+        if (releaseStorePassword == null) add("storePassword / RELEASE_STORE_PASSWORD (missing)")
+        if (releaseKeyAlias == null) add("keyAlias / RELEASE_KEY_ALIAS (missing)")
+        if (releaseKeyPassword == null) add("keyPassword / RELEASE_KEY_PASSWORD (missing)")
+    }
+    throw GradleException(
+        "Incomplete or invalid release signing configuration: ${problems.joinToString(", ")}",
+    )
+}
 
 if (!hasReleaseSigning) {
     logger.lifecycle(

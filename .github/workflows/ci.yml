@@ -37,9 +37,17 @@ jobs:
 
       - name: Run headless JS behavioral tests
         run: |
-          node app/src/test/js/route-fallback.test.js
-          node app/src/test/js/layer-persistence.test.js
-          node app/src/test/js/i18n-modals.test.js
+          set -e
+          shopt -s nullglob
+          tests=(app/src/test/js/*.test.js)
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::No JS test files found in app/src/test/js/"
+            exit 1
+          fi
+          for t in "${tests[@]}"; do
+            echo "Running $t"
+            node "$t"
+          done
 
       - name: Enforce 250-line cap on Kotlin and custom JS files
         run: |
@@ -61,5 +69,5 @@ jobs:
           done
           exit "$fail"
 
-      - name: Run unit tests and assemble debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Run unit tests and assemble debug and release APKs
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
