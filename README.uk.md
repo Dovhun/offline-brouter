@@ -6,13 +6,11 @@
 
 Репозиторій: [https://github.com/Dovhun/offline-brouter](https://github.com/Dovhun/offline-brouter) · [Історія змін (Changelog)](CHANGELOG.md)
 
-<!--
 ### Скріншоти
 
 | Esri Hybrid (Супутник + OSM) | Менеджер областей України | Пряма передача на Garmin BLE |
 | :---: | :---: | :---: |
 | ![Esri Hybrid](docs/screenshots/hybrid.png) | ![Регіони України](docs/screenshots/regions.png) | ![Garmin BLE](docs/screenshots/garmin_ble.png) |
--->
 
 ---
 

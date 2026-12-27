@@ -6,13 +6,11 @@ Lightweight (~5.4 MB / 5.37 MB release APK), 100% offline Android cycling and hi
 
 Repository: [https://github.com/Dovhun/offline-brouter](https://github.com/Dovhun/offline-brouter) · [Changelog](CHANGELOG.md)
 
-<!--
 ### Screenshots
 
 | Esri Hybrid (Satellite + OSM) | Ukrainian Regions Manager | Direct Garmin BLE Upload |
 | :---: | :---: | :---: |
 | ![Esri Hybrid](docs/screenshots/hybrid.png) | ![Ukrainian Regions](docs/screenshots/regions.png) | ![Garmin BLE](docs/screenshots/garmin_ble.png) |
--->
 
 ---
 
