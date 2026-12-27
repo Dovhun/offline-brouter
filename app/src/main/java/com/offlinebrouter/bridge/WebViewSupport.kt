@@ -1,15 +1,18 @@
 package com.offlinebrouter.bridge
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import com.offlinebrouter.AppContainer
 import com.offlinebrouter.server.LocalHttpServer
+import com.offlinebrouter.storage.ExportManager
 import com.offlinebrouter.storage.PmtilesBboxPlanner.BBox
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -73,10 +76,16 @@ object WebViewSupport {
             ?.takeIf(::isLocalUrl)
     }
 
-    fun pickBestSavedUrl(pendingUrl: String?, liveUrl: String?): String? {
+    fun pickBestSavedUrl(
+        pendingUrl: String?,
+        liveUrl: String?,
+        preferPending: Boolean = false,
+    ): String? {
         val validPending = pendingUrl?.takeIf(::isLocalUrl)
         val validLive = liveUrl?.takeIf(::isLocalUrl)
-        return listOfNotNull(validPending, validLive).firstOrNull { it.contains('#') }
+        val ordered = if (preferPending) listOfNotNull(validPending, validLive)
+        else listOfNotNull(validLive, validPending)
+        return ordered.firstOrNull { it.contains('#') }
             ?: validLive
             ?: validPending
     }
@@ -157,6 +166,33 @@ object WebViewSupport {
             }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    fun downloadLocalRouteShareIntent(
+        url: String,
+        mimeType: String?,
+        exportManager: ExportManager,
+    ): Intent {
+        val parsed = Uri.parse(url)
+        val ext = resolveDownloadExtension(parsed.getQueryParameter("format"))
+        val bytes = downloadLocalBytes(url)
+        val name = parsed.getQueryParameter("trackname")?.ifBlank { null } ?: "route"
+        return exportManager.writeAndCreateShareIntent("$name.$ext", bytes, mimeType ?: "*/*")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun applyLocalWebViewSettings(webView: WebView) {
+        webView.clearCache(true)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setGeolocationEnabled(true)
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            allowFileAccess = false
+            allowContentAccess = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
         }
     }
 

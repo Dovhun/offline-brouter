@@ -39,6 +39,11 @@ class AdvancedSection(
     private val downloadStateHolder: DownloadStateHolder,
     private val viewportBbox: BBox?,
     private val prefillTileId: String? = null,
+    private val isOnlineProvider: () -> Boolean = { false },
+    private val cachedProtomapsUrlProvider: () -> String? = { null },
+    private val protomapsUrlResolver: suspend () -> String? = {
+        withContext(Dispatchers.IO) { PmtilesBboxPlanner.resolveLatestProtomapsUrl() }
+    },
     private val onPickSaf: (TileSlot) -> Unit,
     private val onDataChanged: (mapsChanged: Boolean) -> Unit,
 ) {
@@ -138,10 +143,19 @@ class AdvancedSection(
     }
 
     private fun resolveProtomapsUrl() {
-        binding.sourceUrlInput.setText(context.getString(R.string.map_resolving_url))
+        val cached = cachedProtomapsUrlProvider()
+        if (!cached.isNullOrBlank()) {
+            binding.sourceUrlInput.setText(cached)
+            return
+        }
+        if (!isOnlineProvider()) return
+        val placeholder = context.getString(R.string.map_resolving_url)
+        binding.sourceUrlInput.setText(placeholder)
         scope.launch {
-            val resolved = withContext(Dispatchers.IO) { PmtilesBboxPlanner.resolveLatestProtomapsUrl() }
-            binding.sourceUrlInput.setText(resolved.orEmpty())
+            val resolved = runCatching { protomapsUrlResolver() }.getOrNull()
+            if (binding.sourceUrlInput.text?.toString() == placeholder) {
+                binding.sourceUrlInput.setText(resolved.orEmpty())
+            }
         }
     }
 

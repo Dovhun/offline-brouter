@@ -89,6 +89,7 @@
     <string name="dl_cancelled_intact">Cancelled — existing offline data intact</string>
     <string name="dl_failed_fmt">Failed: %1$s</string>
     <string name="dl_fg_error_fmt">Foreground service error: %1$s</string>
+    <string name="dl_fg_timeout">Download stopped by Android background time limit — tap Download to resume.</string>
     <string name="dl_routing_tile_failed_fmt">Routing tile %1$s failed: %2$s</string>
 
     <string name="rd5_inline_invalid_tile">Invalid .rd5 segment ID.</string>

@@ -33,6 +33,9 @@ class ExportManager(private val context: Context) {
     @Volatile
     var pendingFitUpload: EncodedCourse? = null
 
+    @Volatile
+    var pendingSaveCourse: EncodedCourse? = null
+
     data class EncodedCourse(
         val fileName: String,
         val courseName: String,

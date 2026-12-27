@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Build
 import com.offlinebrouter.ble.GarminUploadSession.UploadState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -33,11 +34,7 @@ class GarminBleUploader(private val context: Context) {
     fun traceDump(): String = trace.dump()
 
     fun cancel() {
-        runCatching {
-            activeGatt?.disconnect()
-            activeGatt?.close()
-            activeGatt = null
-        }
+        runCatching { activeGatt?.disconnect() }
     }
 
     suspend fun uploadFitCourse(
@@ -123,6 +120,8 @@ class GarminBleUploader(private val context: Context) {
                 throw IOException("Garmin Multi-Link service (6a4e2800) not found on device")
             }
             runUploadAcrossPairs(gatt, queue, pairs, mtu, fitBytes, onState)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             val reason = t.message?.ifBlank { null } ?: t.javaClass.simpleName
             trace.logEvent("Uploader error: $reason")

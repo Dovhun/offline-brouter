@@ -69,7 +69,14 @@ class Rd5DownloadBridgeHelper(
         }
         emit("running", headline = initialHeadline, detail = lctx.getString(R.string.download_starting))
         onBeforeStart()
-        RegionDownloadService.startSegments(context, missing)
+        if (!RegionDownloadService.startSegments(context, missing)) {
+            tracking = false
+            seenRunning = false
+            val msg = holder.state.value.message
+                ?.removePrefix("Failed: ")?.removePrefix("Помилка: ")?.ifBlank { null }
+                ?: lctx.getString(R.string.rd5_inline_failed_default)
+            emit("failed", message = msg)
+        }
     }
 
     fun cancel() {

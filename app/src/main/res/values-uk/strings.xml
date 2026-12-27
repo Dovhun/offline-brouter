@@ -89,6 +89,7 @@
     <string name="dl_cancelled_intact">Скасовано — наявні офлайн-дані збережено</string>
     <string name="dl_failed_fmt">Помилка: %1$s</string>
     <string name="dl_fg_error_fmt">Помилка фонового сервісу: %1$s</string>
+    <string name="dl_fg_timeout">Завантаження зупинено системним лімітом часу Android — натисніть «Завантажити» для продовження.</string>
     <string name="dl_routing_tile_failed_fmt">Помилка сегмента %1$s: %2$s</string>
 
     <string name="rd5_inline_invalid_tile">Некоректний ідентифікатор сегмента .rd5.</string>

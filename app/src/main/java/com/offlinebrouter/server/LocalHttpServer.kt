@@ -6,7 +6,7 @@ import java.io.File
 import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -217,7 +217,7 @@ class LocalHttpServer(
         private fun createWorkerPool(): ExecutorService {
             val counter = AtomicInteger(1)
             return ThreadPoolExecutor(
-                4, 32, 10L, TimeUnit.SECONDS, SynchronousQueue(),
+                4, 32, 10L, TimeUnit.SECONDS, LinkedBlockingQueue(64),
                 { r -> Thread(r, "local-http-${counter.getAndIncrement()}").apply { isDaemon = true } },
                 ThreadPoolExecutor.CallerRunsPolicy(),
             )
