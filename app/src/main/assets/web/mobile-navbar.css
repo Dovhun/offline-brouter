@@ -1,14 +1,14 @@
-/* Compact single-row mobile navbar: [Profile selector (flex)] [Export] [Import] */
+/* Compact single-row mobile navbar: [Profile selector (flex)] [Export] [Import] [EN/УК] */
 nav.navbar {
     min-height: 46px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     flex-wrap: nowrap;
     overflow: visible;
     z-index: 1030;
 }
 nav.navbar .navbar-toggler,
 nav.navbar .navbar-brand,
-nav.navbar .navbar-nav > .nav-item:last-child { display: none; }
+nav.navbar .navbar-about-item { display: none; }
 
 #collapsingNavbar {
     display: flex !important;
@@ -20,11 +20,16 @@ nav.navbar .navbar-nav > .nav-item:last-child { display: none; }
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     width: 100%;
     min-width: 0;
 }
-#profile-alternative-form { flex: 1 1 auto; min-width: 0; margin: 0; }
+#profile-alternative-form {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 200px;
+    margin: 0 auto 0 0;
+}
 #profile-alternative-form .form-group,
 #profile-alternative-form .bootstrap-select {
     width: 100% !important;
@@ -34,25 +39,57 @@ nav.navbar .navbar-nav > .nav-item:last-child { display: none; }
 }
 #profile-alternative-form .bootstrap-select > .dropdown-toggle {
     width: 100%;
-    padding: 5px 24px 5px 8px;
-    font-size: 0.875rem;
+    min-height: 36px;
+    padding: 5px 22px 5px 8px;
+    font-size: 0.84rem;
 }
 #profile-alternative-form .filter-option-inner-inner {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+#profile-alternative-form .dropdown-menu {
+    min-width: 230px;
+    max-width: 88vw;
+}
 nav.navbar .nav-item { flex: 0 0 auto; }
 nav.navbar .nav-link {
-    padding: 6px !important;
+    padding: 6px 4px !important;
     white-space: nowrap;
-    font-size: 0.875rem;
+    font-size: 0.82rem;
+}
+nav.navbar .nav-link .fa {
+    font-size: 1rem;
+    margin-right: 2px;
 }
 #exportButton, #exportButton.disabled, #navbarLoadDropdown {
     pointer-events: auto !important;
     opacity: 1 !important;
     color: #fff !important;
     cursor: pointer !important;
+}
+#appLangBtn.app-lang-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    background: rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#appLangBtn.app-lang-pill:active,
+#appLangBtn.app-lang-pill:hover {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.65);
 }
 nav.navbar .dropdown-menu { z-index: 2000; max-width: 92vw; }
 nav.navbar .nav-item.dropdown .dropdown-menu { right: 0; left: auto; }

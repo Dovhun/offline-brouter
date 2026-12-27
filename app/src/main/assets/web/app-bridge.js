@@ -6,6 +6,7 @@
     var basePmtilesLayer = null, esriHybridLayer = null, contoursLayer = null;
 
     if (ML && ML.pruneRemovedLayersConfig) ML.pruneRemovedLayersConfig();
+    if (ML && ML.installHashFallbackGuard) ML.installHashFallbackGuard();
 
     function bindMainMap(map) {
         if (!map || (activeMap === map && map._offlineViewportBound)) return;
@@ -20,10 +21,7 @@
 
     function migrateRemovedLayers(hasBasePmtiles) {
         try {
-            var legacy = window.BR && BR.confLayers && BR.confLayers.legacyNameToIdMap;
-            if (legacy && ML && hasBasePmtiles) {
-                legacy['Offline Grid'] = legacy['Stamen.Terrain'] = legacy['Terrain (Stamen)'] = ML.BASE_NAME;
-            }
+            if (ML && ML.registerLegacyLayerIds) ML.registerLegacyLayerIds(hasBasePmtiles);
             var raw = window.localStorage && ML && localStorage.getItem('map/activeLayers');
             var list = raw && JSON.parse(raw);
             if (!Array.isArray(list)) return;
@@ -32,26 +30,17 @@
                 var item = list[i];
                 if (ML.isRemovedLayer(item)) {
                     changed = true;
-                    if (hasBasePmtiles && migrated.indexOf(ML.BASE_NAME) === -1) migrated.push(ML.BASE_NAME);
+                    if (hasBasePmtiles && migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
+                } else if (item === ML.HYBRID_NAME) {
+                    changed = true;
+                    if (migrated.indexOf(ML.HYBRID_ID) === -1) migrated.push(ML.HYBRID_ID);
+                } else if (item === ML.BASE_NAME && hasBasePmtiles) {
+                    changed = true;
+                    if (migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
                 } else if (migrated.indexOf(item) === -1) migrated.push(item);
             }
             if (changed) localStorage.setItem('map/activeLayers', JSON.stringify(migrated));
         } catch (_e) {}
-    }
-
-    function hasPersistedBaseLayer(baseLayers) {
-        try {
-            var raw = window.localStorage && baseLayers && localStorage.getItem('map/activeLayers');
-            var list = raw && JSON.parse(raw);
-            if (!Array.isArray(list)) return false;
-            var keys = Object.keys(baseLayers);
-            for (var i = 0; i < list.length; i++) {
-                var target = list[i];
-                if (Object.prototype.hasOwnProperty.call(baseLayers, target)) return true;
-                for (var k = 0; k < keys.length; k++) if (baseLayers[keys[k]] && baseLayers[keys[k]].id === target) return true;
-            }
-        } catch (_e) {}
-        return false;
     }
 
     if (window.L && L.Map && typeof L.Map.addInitHook === 'function') {
@@ -118,9 +107,10 @@
             var status = ML.readInitialStatus();
             if (ctx && ctx.map) {
                 bindMainMap(ctx.map);
-                if (status.base && basePmtilesLayer && !hasPersistedBaseLayer(activeBaseMap)) switchBaseLayer(ctx.map, basePmtilesLayer);
+                if (status.base && basePmtilesLayer && !ML.hasSavedOrHashBaseLayer(activeBaseMap)) switchBaseLayer(ctx.map, basePmtilesLayer);
+                if (ctx.layersControl) ML.bindBaseLayerPersistence(ctx.map, ctx.layersControl);
                 if (status.contours && ctx.layersControl) {
-                    ML.attachContoursOverlay(ctx.map, ctx.layersControl, ML.nextVersion(), contoursLayer, function (l) { contoursLayer = l; }, false);
+                    ML.attachContoursOverlay(ctx.map, ctx.layersControl, ML.nextVersion(), contoursLayer, function (l) { contoursLayer = l; }, ML.wasContoursActive());
                 }
             }
             setTimeout(fixCustomProfileLabels, 200);
@@ -152,6 +142,10 @@
             var token = ML.nextVersion();
             if (window.OfflinePmtilesMultiplexer) window.OfflinePmtilesMultiplexer.refresh(token);
             var wasHybrid = !!(esriHybridLayer && activeMap.hasLayer(esriHybridLayer));
+            var wasBase = !!(basePmtilesLayer && activeMap.hasLayer(basePmtilesLayer));
+            var hadOtherBase = !wasHybrid && !wasBase && activeBaseMap && Object.keys(activeBaseMap).some(function (k) {
+                return activeBaseMap[k] && activeMap.hasLayer(activeBaseMap[k]);
+            });
             basePmtilesLayer = removeManagedLayer(basePmtilesLayer, ML.BASE_NAME);
             esriHybridLayer = removeManagedLayer(esriHybridLayer, ML.HYBRID_NAME);
             esriHybridLayer = ML.createEsriHybridLayer(token, !!status.base);
@@ -164,7 +158,8 @@
                 if (basePmtilesLayer) {
                     activeLayersControl.addBaseLayer(basePmtilesLayer, ML.BASE_NAME);
                     if (activeBaseMap) activeBaseMap[ML.BASE_NAME] = basePmtilesLayer;
-                    switchBaseLayer(activeMap, (wasHybrid && esriHybridLayer) ? esriHybridLayer : basePmtilesLayer);
+                    if (wasHybrid && esriHybridLayer) switchBaseLayer(activeMap, esriHybridLayer);
+                    else if (!hadOtherBase) switchBaseLayer(activeMap, basePmtilesLayer);
                 }
             } else if (wasHybrid && esriHybridLayer) {
                 switchBaseLayer(activeMap, esriHybridLayer);

@@ -33,4 +33,5 @@ The application builds against or bundles the following third-party libraries, a
 ## Map Data & Imagery Attributions
 
 - **OpenStreetMap:** Offline vector tiles (via Protomaps builds) and BRouter routing segments are derived from OpenStreetMap data — `© OpenStreetMap contributors`, licensed under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/).
+- **BRouter Segments (`brouter.de`):** Pre-built `.rd5` offline routing segments are downloaded on demand from `https://brouter.de/brouter/segments4/`; all route calculation runs 100% locally on-device.
 - **Esri World Imagery:** Online satellite imagery layer (`Esri World Imagery` and `Esri Hybrid`) is served from ArcGIS Online — `Tiles © Esri`.

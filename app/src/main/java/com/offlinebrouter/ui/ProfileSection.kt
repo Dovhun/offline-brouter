@@ -29,7 +29,7 @@ class ProfileSection(
 ) {
     private val adapter = ProfileAdapter { info ->
         if (fileStore.deleteUserProfile(info.name)) {
-            showStatus("Deleted profile: ${info.name}")
+            showStatus(context.getString(R.string.profile_deleted_fmt, info.name))
             refresh()
             onProfilesChanged()
         }
@@ -52,7 +52,12 @@ class ProfileSection(
                     onProfilesChanged()
                 },
                 onFailure = { err ->
-                    showStatus(context.getString(R.string.profile_import_failed, err.message ?: "Invalid profile"))
+                    showStatus(
+                        context.getString(
+                            R.string.profile_import_failed,
+                            err.message ?: context.getString(R.string.profile_invalid_default),
+                        ),
+                    )
                 },
             )
         }

@@ -24,7 +24,6 @@ import com.offlinebrouter.databinding.DialogBleUploadBinding
 import com.offlinebrouter.storage.ExportManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Self-contained BLE upload dialog handling BLE permissions, Garmin-first paired/nearby picker,
@@ -62,9 +61,8 @@ class BleUploadDialog : BottomSheetDialogFragment() {
         val activeCourse = course ?: run { dismiss(); return }
 
         val kb = (activeCourse.bytes.size / 1024.0).coerceAtLeast(0.1)
-        binding.courseInfoText.text = String.format(
-            Locale.US, "%s  •  %.1f KB  •  %d pts  •  %d turns",
-            activeCourse.courseName, kb, activeCourse.pointCount, activeCourse.turnCount,
+        binding.courseInfoText.text = getString(
+            R.string.ble_course_info_fmt, activeCourse.courseName, kb, activeCourse.pointCount, activeCourse.turnCount,
         )
         binding.forceStopGarminBtn.setOnClickListener { openGarminConnectSettings() }
         binding.scanToggleBtn.setOnClickListener { toggleScan() }
@@ -173,36 +171,35 @@ class BleUploadDialog : BottomSheetDialogFragment() {
     private fun applyUploadState(deviceName: String, state: UploadState) {
         val b = _binding ?: return
         when (state) {
-            UploadState.Connecting -> setPhase("Connecting to $deviceName (BLE)…")
-            UploadState.RequestingMtu -> setPhase("Negotiating BLE MTU…")
-            UploadState.HandshakingML -> setPhase("Multi-Link handshake…")
-            UploadState.RegisteringGfdi -> setPhase("Opening GFDI channel…")
-            UploadState.CreatingFile -> setPhase("Creating course on $deviceName…")
-            UploadState.RequestingUpload -> setPhase("Requesting upload session…")
+            UploadState.Connecting -> setPhase(getString(R.string.ble_phase_connecting, deviceName))
+            UploadState.RequestingMtu -> setPhase(getString(R.string.ble_phase_mtu))
+            UploadState.HandshakingML -> setPhase(getString(R.string.ble_phase_ml))
+            UploadState.RegisteringGfdi -> setPhase(getString(R.string.ble_phase_gfdi))
+            UploadState.CreatingFile -> setPhase(getString(R.string.ble_phase_creating, deviceName))
+            UploadState.RequestingUpload -> setPhase(getString(R.string.ble_phase_requesting))
             is UploadState.Transferring -> {
                 b.uploadProgress.isIndeterminate = false
                 b.uploadProgress.max = state.totalBytes.coerceAtLeast(1)
                 b.uploadProgress.setProgressCompat(state.sentBytes, true)
                 val pct = ((state.sentBytes * 100L) / state.totalBytes.coerceAtLeast(1)).toInt()
-                b.statusText.text = String.format(
-                    Locale.US, "Uploading: %.1f / %.1f KB (%d%%)",
-                    state.sentBytes / 1024.0, state.totalBytes / 1024.0, pct,
+                b.statusText.text = getString(
+                    R.string.ble_phase_uploading, state.sentBytes / 1024.0, state.totalBytes / 1024.0, pct,
                 )
             }
-            UploadState.Finalizing -> setPhase("Verifying CRC & finalizing…")
+            UploadState.Finalizing -> setPhase(getString(R.string.ble_phase_finalizing))
             UploadState.Success -> {
                 b.uploadProgress.isIndeterminate = false
                 b.uploadProgress.max = 100
                 b.uploadProgress.setProgressCompat(100, true)
-                b.statusText.text = "Course sent to $deviceName!"
+                b.statusText.text = getString(R.string.ble_phase_success, deviceName)
                 b.cancelUploadBtn.isVisible = false
                 b.copyDebugLogBtn.isVisible = true
                 renderDevices()
-                Toast.makeText(requireContext(), "Sent to $deviceName", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.ble_toast_sent, deviceName), Toast.LENGTH_LONG).show()
             }
             is UploadState.Failed -> {
                 b.uploadProgress.isIndeterminate = false
-                b.statusText.text = "Upload failed: ${state.reason}"
+                b.statusText.text = getString(R.string.ble_phase_failed, state.reason)
                 b.cancelUploadBtn.isVisible = false
                 b.copyDebugLogBtn.isVisible = true
                 b.conflictBanner.isVisible = true
@@ -231,12 +228,12 @@ class BleUploadDialog : BottomSheetDialogFragment() {
             data = Uri.fromParts("package", ExportManager.GARMIN_CONNECT_PACKAGE, null)
         }
         runCatching { startActivity(intent) }.onFailure {
-            Toast.makeText(requireContext(), "Garmin Connect app not found", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.ble_garmin_connect_missing, Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun copyDebugLog() {
-        val dump = uploader?.traceDump().orEmpty().ifBlank { "(empty BLE trace)" }
+        val dump = uploader?.traceDump().orEmpty().ifBlank { getString(R.string.ble_empty_trace) }
         val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Garmin BLE Debug Trace", dump))
         Toast.makeText(requireContext(), R.string.ble_log_copied, Toast.LENGTH_SHORT).show()

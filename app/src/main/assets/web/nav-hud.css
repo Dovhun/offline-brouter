@@ -54,6 +54,8 @@
     letter-spacing: 0.2px;
 }
 #nav-hud-offtrack.visible { display: inline-block; }
+body.modal-open #nav-gps-btn,
+body.modal-open #nav-hud-pill { visibility: hidden !important; pointer-events: none !important; }
 
 .nav-user-marker { background: transparent !important; border: none !important; pointer-events: none; }
 .nav-user-wrap { position: relative; width: 64px; height: 64px; pointer-events: none; }
@@ -82,4 +84,95 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Smart missing-.rd5 banner with high-contrast dark theme & inline progress */
+.offline-tile-banner {
+    background: rgba(24, 29, 36, 0.96) !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(255, 193, 7, 0.72) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    padding: 10px 34px 10px 12px !important;
+    font-size: 13px;
+    line-height: 1.4;
+    max-width: calc(100vw - 24px);
+}
+.offline-tile-banner .close {
+    color: #e6edf3 !important;
+    opacity: 0.9;
+    padding: 6px 10px !important;
+}
+.offline-tile-text { color: #f8fafc; }
+.offline-tile-progress {
+    margin-top: 6px;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.offline-tile-bar {
+    margin-top: 5px;
+    height: 4px;
+    width: 100%;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.2);
+    overflow: hidden;
+}
+.offline-tile-bar-fill {
+    height: 100%;
+    width: 35%;
+    border-radius: 2px;
+    background: #4ade80;
+    transition: width 0.2s ease;
+}
+.offline-tile-bar-fill.indeterminate {
+    width: 40%;
+    animation: offline-rd5-pulse 1.2s ease-in-out infinite;
+}
+@keyframes offline-rd5-pulse {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(260%); }
+}
+.offline-tile-error {
+    margin-top: 6px;
+    color: #ff9e99;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+.offline-tile-muted {
+    margin-top: 6px;
+    color: #e6edf3;
+    font-size: 12px;
+}
+.offline-tile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.offline-tile-dl-btn {
+    background: #2e7d32 !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-weight: 600;
+    padding: 5px 12px !important;
+}
+.offline-tile-dl-btn:disabled {
+    background: rgba(255, 255, 255, 0.14) !important;
+    color: #cbd5e1 !important;
+    opacity: 0.85;
+}
+.offline-tile-cancel-btn {
+    background: rgba(239, 68, 68, 0.24) !important;
+    color: #fecaca !important;
+    border: 1px solid rgba(252, 165, 165, 0.55) !important;
+    font-weight: 600;
+    padding: 5px 12px !important;
+}
+.offline-tile-secondary-btn {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #e6edf3 !important;
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    font-weight: 600;
+    padding: 5px 12px !important;
 }

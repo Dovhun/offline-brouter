@@ -65,6 +65,9 @@ class DataManagerSheet : BottomSheetDialogFragment() {
         val container = AppContainer.from(requireContext())
         val (lat, lon) = readCenterArgs()
         val bbox = readBboxArgs()
+        val initialTab = (arguments?.getInt(ARG_INITIAL_TAB, TAB_REGIONS) ?: TAB_REGIONS).coerceIn(0, 2)
+        val focusRegionId = arguments?.getString(ARG_FOCUS_REGION)?.ifBlank { null }
+        val prefillTileId = arguments?.getString(ARG_PREFILL_TILE)?.ifBlank { null }
         val host = activity as? Host
 
         val onDataChanged: (Boolean) -> Unit = { mapsChanged ->
@@ -81,6 +84,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
             segmentManager = container.segmentManager,
             downloadStateHolder = container.downloadStateHolder,
             viewportBbox = bbox,
+            prefillTileId = prefillTileId,
             onPickSaf = { slot -> pendingTileSlot = slot; pmtilesPicker.launch(arrayOf("*/*")) },
             onDataChanged = onDataChanged,
         )
@@ -94,6 +98,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
             centerLat = lat,
             centerLon = lon,
             viewportBbox = bbox,
+            focusRegionId = focusRegionId,
             sourceUrlOverrideProvider = { advancedSection?.sourceUrlOverride() },
             errorMessageFormatter = { msg -> batteryOptBanner?.formatErrorMessage(msg) ?: msg },
             onDataChanged = onDataChanged,
@@ -108,7 +113,7 @@ class DataManagerSheet : BottomSheetDialogFragment() {
         )
 
         observeDownloadState(container, onDataChanged)
-        setupTabs()
+        setupTabs(initialTab)
         // Request POST_NOTIFICATIONS once on sheet open rather than when tapping Download
         // so starting the ForegroundService is never interrupted by a permission dialog.
         requestNotificationPermissionIfNeeded()
@@ -158,19 +163,18 @@ class DataManagerSheet : BottomSheetDialogFragment() {
         notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    private fun setupTabs() {
+    private fun setupTabs(initialTab: Int) {
         val tabs = binding.dataTabs
         tabs.addTab(tabs.newTab().setText(R.string.tab_regions))
         tabs.addTab(tabs.newTab().setText(R.string.tab_profiles))
         tabs.addTab(tabs.newTab().setText(R.string.tab_advanced))
-        tabs.addOnTabSelectedListener(
-            object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
-                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-                override fun onTabReselected(tab: TabLayout.Tab) = Unit
-            },
-        )
-        showTab(0)
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+        tabs.getTabAt(initialTab)?.select()
+        showTab(initialTab)
     }
 
     private fun showTab(index: Int) {
@@ -195,23 +199,36 @@ class DataManagerSheet : BottomSheetDialogFragment() {
 
     companion object {
         const val TAG = "DataManagerSheet"
+        const val TAB_REGIONS = 0
+        const val TAB_ADVANCED = 2
         private const val ARG_LAT = "lat"
         private const val ARG_LON = "lon"
         private const val ARG_WEST = "west"
         private const val ARG_SOUTH = "south"
         private const val ARG_EAST = "east"
         private const val ARG_NORTH = "north"
+        private const val ARG_INITIAL_TAB = "initial_tab"
+        private const val ARG_FOCUS_REGION = "focus_region"
+        private const val ARG_PREFILL_TILE = "prefill_tile"
 
-        fun newInstance(lat: Double, lon: Double, bbox: BBox? = null): DataManagerSheet =
-            DataManagerSheet().apply {
-                val bundle = bundleOf(ARG_LAT to lat, ARG_LON to lon)
-                if (bbox != null) {
-                    bundle.putDouble(ARG_WEST, bbox.west)
-                    bundle.putDouble(ARG_SOUTH, bbox.south)
-                    bundle.putDouble(ARG_EAST, bbox.east)
-                    bundle.putDouble(ARG_NORTH, bbox.north)
-                }
-                arguments = bundle
+        fun newInstance(
+            lat: Double,
+            lon: Double,
+            bbox: BBox? = null,
+            initialTab: Int = TAB_REGIONS,
+            focusRegionId: String? = null,
+            prefillTileId: String? = null,
+        ): DataManagerSheet = DataManagerSheet().apply {
+            val bundle = bundleOf(ARG_LAT to lat, ARG_LON to lon, ARG_INITIAL_TAB to initialTab)
+            if (bbox != null) {
+                bundle.putDouble(ARG_WEST, bbox.west)
+                bundle.putDouble(ARG_SOUTH, bbox.south)
+                bundle.putDouble(ARG_EAST, bbox.east)
+                bundle.putDouble(ARG_NORTH, bbox.north)
             }
+            if (!focusRegionId.isNullOrBlank()) bundle.putString(ARG_FOCUS_REGION, focusRegionId)
+            if (!prefillTileId.isNullOrBlank()) bundle.putString(ARG_PREFILL_TILE, prefillTileId)
+            arguments = bundle
+        }
     }
 }

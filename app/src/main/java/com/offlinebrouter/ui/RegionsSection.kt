@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.offlinebrouter.AppLocaleManager
 import com.offlinebrouter.R
-import com.offlinebrouter.data.CombinedRegionDownloader
 import com.offlinebrouter.data.DownloadStateHolder
 import com.offlinebrouter.data.DownloadStateHolder.RegionDownloadState
 import com.offlinebrouter.data.RegionDownloadService
@@ -31,6 +31,7 @@ class RegionsSection(
     private val centerLat: Double?,
     private val centerLon: Double?,
     private val viewportBbox: BBox?,
+    private val focusRegionId: String? = null,
     private val sourceUrlOverrideProvider: () -> String?,
     private val errorMessageFormatter: (String) -> String = { it },
     private val onDataChanged: (mapsChanged: Boolean) -> Unit,
@@ -38,7 +39,8 @@ class RegionsSection(
     private var searchQuery: String = ""
     private var downloadRunning: Boolean = downloadStateHolder.state.value.isRunning
     private val currentOblast: RegionSpec? =
-        if (centerLat != null && centerLon != null) UkraineRegionsCatalog.findRegionForPoint(centerLat, centerLon) else null
+        focusRegionId?.let { UkraineRegionsCatalog.findById(it) }
+            ?: if (centerLat != null && centerLon != null) UkraineRegionsCatalog.findRegionForPoint(centerLat, centerLon) else null
 
     private val adapter = RegionsAdapter(
         onDownload = { row -> row.spec?.let { startRegion(it, forceUpdate = false) } },
@@ -106,23 +108,28 @@ class RegionsSection(
             null
         }
         val oblast = currentOblast
+        val lang = AppLocaleManager.effectiveLanguage(context)
         if (oblast != null) {
             val inst = installedById[oblast.id]
             val routingOk = isRoutingReady(oblast.bbox, installedSegments)
             val statusPart = when {
-                inst != null && routingOk -> "Map ✓ (${RegionStorage.formatBytes(inst.sizeBytes)}) • Routing ✓"
-                inst != null -> "Map ✓ (${RegionStorage.formatBytes(inst.sizeBytes)}) • Routing missing"
-                routingOk -> "Routing ✓ • Map not installed"
-                else -> "Not installed"
+                inst != null && routingOk ->
+                    context.getString(R.string.regions_status_map_and_routing, RegionStorage.formatBytes(inst.sizeBytes))
+                inst != null ->
+                    context.getString(R.string.regions_status_map_only, RegionStorage.formatBytes(inst.sizeBytes))
+                routingOk -> context.getString(R.string.regions_status_routing_only)
+                else -> context.getString(R.string.regions_status_not_installed)
             }
-            binding.currentAreaTitle.text = oblast.nameUk
+            binding.currentAreaTitle.text = oblast.displayName(lang)
             binding.currentAreaSubtitle.text = listOfNotNull(statusPart, coordsTag).joinToString(" • ")
             binding.currentAreaActionBtn.setText(if (inst != null) R.string.update_button else R.string.download_button)
             binding.currentAreaActionBtn.isEnabled = !busy
             binding.currentAreaActionBtn.setOnClickListener { startRegion(oblast, forceUpdate = inst != null) }
         } else {
             binding.currentAreaTitle.setText(R.string.regions_outside_ukraine)
-            val base = if (viewportBbox != null) "Map + Routing (z15)" else "Pan map to choose area"
+            val base = context.getString(
+                if (viewportBbox != null) R.string.regions_outside_sub_viewport else R.string.regions_outside_sub_pan,
+            )
             binding.currentAreaSubtitle.text = listOfNotNull(base, coordsTag).joinToString(" • ")
             binding.currentAreaActionBtn.setText(R.string.regions_dl_viewport_combined)
             binding.currentAreaActionBtn.isEnabled = !busy && viewportBbox != null
@@ -134,9 +141,12 @@ class RegionsSection(
         val count = installedList.size
         binding.installedSummaryCard.isVisible = count > 0
         if (count == 0) return
-        val totalBytes = installedList.sumOf { it.sizeBytes }
-        val noun = if (count == 1) "region" else "regions"
-        binding.installedSummaryText.text = "$count $noun installed • ${RegionStorage.formatBytes(totalBytes)}"
+        val sizeStr = RegionStorage.formatBytes(installedList.sumOf { it.sizeBytes })
+        binding.installedSummaryText.text = if (count == 1) {
+            context.getString(R.string.regions_installed_summary_one, sizeStr)
+        } else {
+            context.getString(R.string.regions_installed_summary_many, count, sizeStr)
+        }
         binding.updateAllBtn.isEnabled = !busy
     }
 
@@ -145,6 +155,7 @@ class RegionsSection(
         installedById: Map<String, RegionStorage.InstalledRegion>,
         installedSegments: Set<String>,
     ): List<RegionRow> {
+        val lang = AppLocaleManager.effectiveLanguage(context)
         val matches = UkraineRegionsCatalog.search(searchQuery)
         val installedRows = ArrayList<RegionRow>()
         val presetRows = ArrayList<RegionRow>()
@@ -152,7 +163,7 @@ class RegionsSection(
 
         for (spec in matches) {
             val inst = installedById[spec.id]
-            val row = RegionRow(spec.id, spec.nameUk, spec, inst, isRoutingReady(spec.bbox, installedSegments))
+            val row = RegionRow(spec.id, spec.displayName(lang), spec, inst, isRoutingReady(spec.bbox, installedSegments))
             when {
                 inst != null -> installedRows.add(row)
                 spec.isPreset -> presetRows.add(row)
@@ -160,12 +171,12 @@ class RegionsSection(
             }
         }
         val q = searchQuery.trim().lowercase()
+        val viewportTitle = context.getString(R.string.regions_custom_viewport_label)
         for (extra in installedList) {
             if (UkraineRegionsCatalog.findById(extra.regionId) != null) continue
-            val title = CombinedRegionDownloader.VIEWPORT_LABEL
-            if (q.isNotEmpty() && !title.lowercase().contains(q)) continue
+            if (q.isNotEmpty() && !viewportTitle.lowercase().contains(q)) continue
             val routingOk = extra.bbox?.let { isRoutingReady(it, installedSegments) } ?: false
-            installedRows.add(RegionRow(extra.regionId, title, null, extra, routingOk, isCustomViewport = true))
+            installedRows.add(RegionRow(extra.regionId, viewportTitle, null, extra, routingOk, isCustomViewport = true))
         }
         return installedRows + presetRows + oblastRows
     }
@@ -204,8 +215,13 @@ class RegionsSection(
         )
         regionStorage.deleteRegion(row.id)
         for (tile in orphans) segmentManager.deleteSegment(tile)
-        val suffix = if (orphans.isNotEmpty()) " (+${orphans.size} unused routing tile(s))" else ""
-        showStatus("Deleted ${row.title}$suffix")
+        showStatus(
+            if (orphans.isNotEmpty()) {
+                context.getString(R.string.regions_deleted_with_orphans_fmt, row.title, orphans.size)
+            } else {
+                context.getString(R.string.regions_deleted_fmt, row.title)
+            },
+        )
         refresh()
         onDataChanged(true)
     }

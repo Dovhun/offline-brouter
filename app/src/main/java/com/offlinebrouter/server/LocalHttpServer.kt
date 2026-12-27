@@ -72,20 +72,12 @@ class LocalHttpServer(
         val params = LinkedHashMap<String, String>()
         if (session.method == Method.POST) runCatching { session.parseBody(HashMap()) }
         for ((k, v) in session.parameters) if (v.isNotEmpty()) params[k] = v[0]
-
         return when (val r = engine.route(params)) {
             is BRouterEngine.RouteResult.Success -> RangeFileResponder.addCorsHeaders(
                 newFixedLengthResponse(Status.OK, r.mimeType, r.body),
             ).apply { addHeader("Content-Disposition", "attachment; filename=\"${r.fileName}\"") }
             is BRouterEngine.RouteResult.Cancelled -> corsText(Status.BAD_REQUEST, r.reason)
-            is BRouterEngine.RouteResult.Error -> {
-                val st = when (r.httpStatus) {
-                    503 -> Status.SERVICE_UNAVAILABLE
-                    404 -> Status.NOT_FOUND
-                    else -> Status.BAD_REQUEST
-                }
-                corsText(st, r.message)
-            }
+            is BRouterEngine.RouteResult.Error -> corsText(httpStatus(r.httpStatus), r.message)
         }
     }
 
@@ -108,90 +100,56 @@ class LocalHttpServer(
     }
 
     private fun handleProfileDownload(session: IHTTPSession, rawName: String): Response {
-        if (hasPathSeparators(rawName) || !RangeFileResponder.isSafeFileName(rawName)) {
-            return corsText(Status.BAD_REQUEST, "Invalid profile path")
-        }
+        if (hasPathSeparators(rawName) || !RangeFileResponder.isSafeFileName(rawName)) return corsText(Status.BAD_REQUEST, "Invalid profile path")
         if (!rawName.endsWith(".brf")) return corsText(Status.FORBIDDEN, "Only .brf files allowed")
         val range = session.headers["range"]
-        val customMatch = RangeFileResponder.resolveSafeFile(customProfilesDir, rawName)
-        if (customMatch != null) {
-            return RangeFileResponder.serveResolvedFile(session.method, range, customMatch, "text/plain; charset=utf-8")
+        RangeFileResponder.resolveSafeFile(customProfilesDir, rawName)?.let {
+            return RangeFileResponder.serveResolvedFile(session.method, range, it, "text/plain; charset=utf-8")
         }
         return RangeFileResponder.serveFile(session.method, range, profilesDir, rawName, "text/plain; charset=utf-8")
     }
 
     private fun handleTileRequest(session: IHTTPSession, rawName: String): Response {
-        if (hasPathSeparators(rawName) || !RangeFileResponder.isSafeFileName(rawName)) {
-            return corsText(Status.BAD_REQUEST, "Invalid tile path")
-        }
-        val source = tileSourceResolver(rawName)
-            ?: return corsText(Status.NOT_FOUND, "Tile archive not found")
-        return RangeFileResponder.serveSource(
-            session.method, session.headers["range"], source, RangeFileResponder.guessMimeType(rawName),
-        )
+        if (hasPathSeparators(rawName) || !RangeFileResponder.isSafeFileName(rawName)) return corsText(Status.BAD_REQUEST, "Invalid tile path")
+        val source = tileSourceResolver(rawName) ?: return corsText(Status.NOT_FOUND, "Tile archive not found")
+        return RangeFileResponder.serveSource(session.method, session.headers["range"], source, RangeFileResponder.guessMimeType(rawName))
     }
 
-    private fun handleManifestApi(): Response = RangeFileResponder.addCorsHeaders(
-        newFixedLengthResponse(Status.OK, "application/json", regionManifestProvider()),
-    ).apply { addHeader("Cache-Control", "no-store") }
+    private fun handleManifestApi(): Response = corsJson(regionManifestProvider())
 
     private fun handleRegionTileRequest(session: IHTTPSession, rawName: String): Response {
         if (hasPathSeparators(rawName) || !RangeFileResponder.isSafeFileName(rawName) || !rawName.endsWith(".pmtiles")) {
             return corsText(Status.BAD_REQUEST, "Invalid region path")
         }
-        val source = regionSourceResolver(rawName.removeSuffix(".pmtiles"))
-            ?: return corsText(Status.NOT_FOUND, "Region archive not found")
+        val source = regionSourceResolver(rawName.removeSuffix(".pmtiles")) ?: return corsText(Status.NOT_FOUND, "Region archive not found")
         return RangeFileResponder.serveSource(session.method, session.headers["range"], source, "application/vnd.pmtiles")
     }
 
     private fun handleFontRequest(method: Method, subPath: String): Response {
-        if (method != Method.GET && method != Method.HEAD) {
-            return corsText(Status.METHOD_NOT_ALLOWED, "Method not allowed")
-        }
+        if (method != Method.GET && method != Method.HEAD) return corsText(Status.METHOD_NOT_ALLOWED, "Method not allowed")
         val parts = subPath.split('/')
         if (parts.size != 2 || !SAFE_FONT_STACK.matches(parts[0]) || !SAFE_GLYPH_RANGE.matches(parts[1])) {
             return corsText(Status.BAD_REQUEST, "Invalid glyph path")
         }
-        val stream = assetOpener("fonts/${parts[0]}/${parts[1]}")
-        // Return an empty 0-byte PBF (200 OK) for unbundled Unicode ranges so MapLibre's
-        // Promise.all(getGlyphs) never fails and drops an entire vector tile on a 404.
-        val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
-        val resp = if (method == Method.HEAD) {
-            newFixedLengthResponse(Status.OK, "application/x-protobuf", "".byteInputStream(), bytes.size.toLong())
-        } else {
-            newFixedLengthResponse(Status.OK, "application/x-protobuf", bytes.inputStream(), bytes.size.toLong())
-        }
-        return RangeFileResponder.addCorsHeaders(resp).apply {
-            addHeader("Cache-Control", "public, max-age=86400")
-        }
+        val bytes = assetOpener("fonts/${parts[0]}/${parts[1]}")?.use { it.readBytes() } ?: ByteArray(0)
+        val bodyStream = if (method == Method.HEAD) "".byteInputStream() else bytes.inputStream()
+        val resp = newFixedLengthResponse(Status.OK, "application/x-protobuf", bodyStream, bytes.size.toLong())
+        return RangeFileResponder.addCorsHeaders(resp).apply { addHeader("Cache-Control", "public, max-age=86400") }
     }
 
-    private fun handleLayersApi(): Response {
-        val hasBase = hasBaseMapProvider()
-        val hasContours = tileSourceResolver("contours.pmtiles") != null
-        val json = "{\"base\":$hasBase,\"contours\":$hasContours}"
-        return RangeFileResponder.addCorsHeaders(newFixedLengthResponse(Status.OK, "application/json", json))
-            .apply { addHeader("Cache-Control", "no-store") }
-    }
+    private fun handleLayersApi(): Response =
+        corsJson("{\"base\":${hasBaseMapProvider()},\"contours\":${tileSourceResolver("contours.pmtiles") != null}}")
 
-    private fun handleProfilesApi(): Response {
-        val items = profilesListProvider().joinToString(",") { "\"${escapeJson(it)}\"" }
-        return RangeFileResponder.addCorsHeaders(newFixedLengthResponse(Status.OK, "application/json", "[$items]"))
-            .apply { addHeader("Cache-Control", "no-store") }
-    }
+    private fun handleProfilesApi(): Response =
+        corsJson("[" + profilesListProvider().joinToString(",") { "\"${escapeJson(it)}\"" } + "]")
 
     private fun handleStaticAsset(method: Method, uri: String): Response {
-        if (method != Method.GET && method != Method.HEAD) {
-            return newFixedLengthResponse(Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "Method not allowed")
-        }
-        val normalized = normalizeAssetPath(uri)
-            ?: return newFixedLengthResponse(Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid path")
-        val stream = assetOpener(normalized)
-            ?: return newFixedLengthResponse(Status.NOT_FOUND, MIME_PLAINTEXT, "Not found: $normalized")
+        if (method != Method.GET && method != Method.HEAD) return newFixedLengthResponse(Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "Method not allowed")
+        val normalized = normalizeAssetPath(uri) ?: return newFixedLengthResponse(Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid path")
+        val stream = assetOpener(normalized) ?: return newFixedLengthResponse(Status.NOT_FOUND, MIME_PLAINTEXT, "Not found: $normalized")
         val mime = RangeFileResponder.guessMimeType(normalized)
         val resp = if (method == Method.HEAD) {
-            val size = stream.use { it.readBytes().size.toLong() }
-            newFixedLengthResponse(Status.OK, mime, "".byteInputStream(), size)
+            newFixedLengthResponse(Status.OK, mime, "".byteInputStream(), stream.use { it.readBytes().size.toLong() })
         } else {
             RangeFileResponder.addCorsHeaders(newChunkedResponse(Status.OK, mime, stream))
         }
@@ -207,8 +165,19 @@ class LocalHttpServer(
 
     private fun hasPathSeparators(name: String): Boolean = name.contains('/') || name.contains('\\')
 
-    private fun corsText(status: Status, message: String): Response =
+    private fun corsText(status: Response.IStatus, message: String): Response =
         RangeFileResponder.addCorsHeaders(newFixedLengthResponse(status, MIME_PLAINTEXT, message))
+            .apply { addHeader("Cache-Control", "no-store") }
+
+    private fun corsJson(json: String): Response =
+        RangeFileResponder.addCorsHeaders(newFixedLengthResponse(Status.OK, "application/json", json))
+            .apply { addHeader("Cache-Control", "no-store") }
+
+    private fun httpStatus(code: Int): Response.IStatus = when (code) {
+        404 -> Status.NOT_FOUND
+        503 -> Status.SERVICE_UNAVAILABLE
+        else -> Status.BAD_REQUEST
+    }
 
     private fun corsPreflight(): Response = corsText(Status.OK, "").apply {
         addHeader("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")

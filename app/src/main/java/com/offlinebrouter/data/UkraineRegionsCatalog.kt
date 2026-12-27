@@ -19,7 +19,9 @@ object UkraineRegionsCatalog {
         val isPreset: Boolean = false,
         val anchorLat: Double = (bbox.south + bbox.north) / 2.0,
         val anchorLon: Double = (bbox.west + bbox.east) / 2.0,
-    )
+    ) {
+        fun displayName(language: String): String = if (language == "uk") nameUk else nameEn
+    }
 
     val PRESETS: List<RegionSpec> = listOf(
         RegionSpec(

@@ -67,7 +67,7 @@ class BleDeviceListView(private val context: Context) {
         busy: Boolean,
         onSelect: (GarminScanner.DiscoveredDevice) -> Unit,
     ): MaterialButton {
-        val tag = if (item.bonded) "Paired" else "Nearby"
+        val tag = context.getString(if (item.bonded) R.string.ble_tag_paired else R.string.ble_tag_nearby)
         val rssi = item.rssi?.let { " • $it dBm" }.orEmpty()
         return MaterialButton(context).apply {
             text = "${item.name}\n${item.address} ($tag$rssi)"

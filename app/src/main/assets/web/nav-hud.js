@@ -7,6 +7,14 @@
     var lastData = null, userMarker = null, accuracyCircle = null;
     var btnEl = null, pillEl = null, distEl = null, ascEl = null, offTrackEl = null;
 
+    function tr(key, vars) {
+        return (window.AppI18n && typeof AppI18n.t === 'function') ? AppI18n.t(key, vars) : key;
+    }
+
+    function fmtNum(val, dec) {
+        return (window.AppI18n && typeof AppI18n.formatNumber === 'function') ? AppI18n.formatNumber(val, dec) : Number(val).toFixed(dec);
+    }
+
     function getMap() { return window.OfflineBRouterMap || null; }
 
     function getActiveGlMaps() {
@@ -60,7 +68,7 @@
         btnEl = document.createElement('button');
         btnEl.id = 'nav-gps-btn';
         btnEl.type = 'button';
-        btnEl.setAttribute('aria-label', 'GPS & Compass mode');
+        btnEl.setAttribute('aria-label', tr('nav_gps_aria'));
         btnEl.addEventListener('click', function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
@@ -93,7 +101,8 @@
         btnEl.className = '';
         if (mode === MODE_FOLLOW) btnEl.classList.add(pannedAway ? 'panned' : 'mode-follow');
         else if (mode === MODE_HEADING) btnEl.classList.add(pannedAway ? 'panned' : 'mode-heading');
-        btnEl.title = mode === MODE_OFF ? 'GPS: Off' : (mode === MODE_FOLLOW ? 'GPS: Follow (North-Up)' : 'GPS: Heading-Up');
+        btnEl.title = mode === MODE_OFF ? tr('nav_gps_off') : (mode === MODE_FOLLOW ? tr('nav_gps_follow') : tr('nav_gps_heading'));
+        btnEl.setAttribute('aria-label', tr('nav_gps_aria'));
     }
 
     function setNativeEnabled(enabled) {
@@ -192,10 +201,10 @@
         applyCamera(data);
         if (pillEl && data.hasRoute) {
             var m = data.remDist || 0;
-            distEl.textContent = m >= 1000 ? ((m / 1000).toFixed(2) + ' km') : (Math.round(m) + ' m');
-            ascEl.textContent = '+' + Math.round(data.remAsc || 0) + ' m';
+            distEl.textContent = m >= 1000 ? (fmtNum(m / 1000, 2) + ' ' + tr('unit_km')) : (Math.round(m) + ' ' + tr('unit_m'));
+            ascEl.textContent = '+' + Math.round(data.remAsc || 0) + ' ' + tr('unit_m');
             if (data.offTrack) {
-                offTrackEl.textContent = 'OFF TRACK (' + Math.round(data.distTrack || 0) + 'm)';
+                offTrackEl.textContent = tr('nav_off_track', { m: Math.round(data.distTrack || 0) });
                 offTrackEl.classList.add('visible');
             } else {
                 offTrackEl.classList.remove('visible');
@@ -204,6 +213,13 @@
         } else if (pillEl) {
             pillEl.classList.remove('visible');
         }
+    }
+
+    if (window.AppI18n && typeof AppI18n.onChange === 'function') {
+        AppI18n.onChange(function () {
+            renderButton();
+            if (lastData && mode !== MODE_OFF) updateHud(lastData);
+        });
     }
 
     window.NavHud = {

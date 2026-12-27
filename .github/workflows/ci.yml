@@ -35,6 +35,12 @@ jobs:
             node --check "$f"
           done
 
+      - name: Run headless JS behavioral tests
+        run: |
+          node app/src/test/js/route-fallback.test.js
+          node app/src/test/js/layer-persistence.test.js
+          node app/src/test/js/i18n-modals.test.js
+
       - name: Enforce 250-line cap on Kotlin and custom JS files
         run: |
           fail=0

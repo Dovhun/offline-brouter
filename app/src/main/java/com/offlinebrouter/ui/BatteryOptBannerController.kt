@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.view.isVisible
+import com.offlinebrouter.R
 import com.offlinebrouter.databinding.SectionRegionsBinding
 
 /**
@@ -35,7 +36,7 @@ class BatteryOptBannerController(
     fun formatErrorMessage(message: String): String {
         val ignoring = isIgnoringBatteryOptimizations()
         if (!ignoring) binding.batteryOptBanner.isVisible = true
-        return appendHintIfNeeded(message, ignoring)
+        return appendHintIfNeeded(message, ignoring, context.getString(R.string.battery_opt_error_hint))
     }
 
     @SuppressLint("BatteryLife")
@@ -50,22 +51,26 @@ class BatteryOptBannerController(
             data = Uri.fromParts("package", context.packageName, null)
         }
         runCatching { context.startActivity(fallback) }.onFailure {
-            Toast.makeText(context, "Open App Info → Battery → Unrestricted", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.battery_opt_open_settings_hint, Toast.LENGTH_LONG).show()
         }
     }
 
     companion object {
         const val BATTERY_ERROR_HINT =
-            "Підказка: натисніть «Дозволити» вище, щоб вимкнути обмеження батареї."
+            "Tip: tap \"Allow\" above to disable battery optimization."
 
-        fun appendHintIfNeeded(message: String, isIgnoringBatteryOpt: Boolean): String {
+        fun appendHintIfNeeded(
+            message: String,
+            isIgnoringBatteryOpt: Boolean,
+            hint: String = BATTERY_ERROR_HINT,
+        ): String {
             if (isIgnoringBatteryOpt) return message
             val lower = message.lowercase()
             val isSocketAbort = lower.contains("connection abort") ||
                 lower.contains("socketexception") ||
                 lower.contains("econnaborted")
-            return if (isSocketAbort && !message.contains(BATTERY_ERROR_HINT)) {
-                "$message\n$BATTERY_ERROR_HINT"
+            return if (isSocketAbort && !message.contains(hint)) {
+                "$message\n$hint"
             } else {
                 message
             }

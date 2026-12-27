@@ -38,6 +38,7 @@ class AdvancedSection(
     private val segmentManager: SegmentManager,
     private val downloadStateHolder: DownloadStateHolder,
     private val viewportBbox: BBox?,
+    private val prefillTileId: String? = null,
     private val onPickSaf: (TileSlot) -> Unit,
     private val onDataChanged: (mapsChanged: Boolean) -> Unit,
 ) {
@@ -52,6 +53,7 @@ class AdvancedSection(
         binding.segmentsRecycler.layoutManager = LinearLayoutManager(context)
         binding.segmentsRecycler.adapter = segmentAdapter
         setupControls()
+        if (!prefillTileId.isNullOrBlank()) binding.tileInput.setText(prefillTileId)
         onDownloadStateChanged(downloadStateHolder.state.value)
         refresh()
         resolveProtomapsUrl()
@@ -97,12 +99,17 @@ class AdvancedSection(
             val result = withContext(Dispatchers.IO) { fileStore.importPmtilesFromSaf(slot, uri) }
             result.fold(
                 onSuccess = { st ->
-                    showStatus("Loaded ${st.displayName} (${RegionStorage.formatBytes(st.sizeBytes)}) via SAF")
+                    showStatus(context.getString(R.string.advanced_saf_loaded_fmt, st.displayName, RegionStorage.formatBytes(st.sizeBytes)))
                     refresh()
                     onDataChanged(true)
                 },
                 onFailure = { err ->
-                    showStatus(context.getString(R.string.profile_import_failed, err.message ?: "Invalid file"))
+                    showStatus(
+                        context.getString(
+                            R.string.profile_import_failed,
+                            err.message ?: context.getString(R.string.profile_invalid_default),
+                        ),
+                    )
                 },
             )
         }
@@ -147,7 +154,7 @@ class AdvancedSection(
 
     private fun formatSlot(status: FileStore.TileSlotStatus?): String {
         if (status == null) return context.getString(R.string.map_not_loaded)
-        val kind = if (status.isSaf) "SAF" else "Local"
+        val kind = context.getString(if (status.isSaf) R.string.advanced_slot_saf else R.string.advanced_slot_local)
         return String.format(Locale.US, "%s (%s, %s)", status.displayName, RegionStorage.formatBytes(status.sizeBytes), kind)
     }
 

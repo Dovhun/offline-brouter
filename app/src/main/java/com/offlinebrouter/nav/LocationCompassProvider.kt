@@ -26,6 +26,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.offlinebrouter.R
 import com.offlinebrouter.fit.GeoJsonRouteParser
 import com.offlinebrouter.server.BRouterEngine
 import org.json.JSONObject
@@ -70,7 +71,7 @@ class LocationCompassProvider(
             evalJs("window.NavHud && window.NavHud.onPermissionGranted()")
         } else {
             hudEnabled = false
-            Toast.makeText(activity, "Location permission is required for GPS overlay.", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, R.string.nav_location_perm_required, Toast.LENGTH_LONG).show()
             evalJs("window.NavHud && window.NavHud.onPermissionDenied()")
         }
     }

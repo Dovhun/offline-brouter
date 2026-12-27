@@ -4,10 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -17,9 +15,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.offlinebrouter.AppContainer
+import com.offlinebrouter.AppLocaleManager
 import com.offlinebrouter.BuildConfig
+import com.offlinebrouter.R
 import com.offlinebrouter.bridge.AppWebChromeClient
+import com.offlinebrouter.bridge.Rd5DownloadBridgeHelper
 import com.offlinebrouter.bridge.WebAppBridge
+import com.offlinebrouter.bridge.WebViewSupport
 import com.offlinebrouter.databinding.ActivityMainBinding
 import com.offlinebrouter.nav.LocationCompassProvider
 import com.offlinebrouter.server.LocalHttpServer
@@ -29,19 +31,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Single full-screen Activity hosting brouter-web in a WebView backed by 127.0.0.1:17777.
- * Starts the backend in onStart(), stops in onStop(), and applies Android 15+ system bar insets.
+ * Starts the backend in onStart(), stops in onStop(), preserves map/route hash across
+ * locale-triggered recreation, and applies Android 15+ system bar insets.
  */
 class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var container: AppContainer
     private lateinit var navProvider: LocationCompassProvider
+    private lateinit var rd5DownloadHelper: Rd5DownloadBridgeHelper
+    private lateinit var webModalBackCallback: OnBackPressedCallback
     private var webViewLoaded = false
     private var lastSeenMapsToken = 0L
+    private var initialWebUrl: String = AppContainer.LOCAL_BASE_URL
+    private var pendingWebUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,10 +55,19 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         setContentView(binding.root)
         configureSystemBars()
         container = AppContainer.from(this)
+        initialWebUrl = savedInstanceState?.getString(STATE_WEB_URL)
+            ?.takeIf(WebViewSupport::isLocalUrl) ?: AppContainer.LOCAL_BASE_URL
         navProvider = LocationCompassProvider(this, container.bRouterEngine) { binding.webView }
+        rd5DownloadHelper = Rd5DownloadBridgeHelper(this, container, lifecycleScope) { binding.webView }
+        setupBackNavigation()
         configureWebView()
         setupControls()
-        setupBackNavigation()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val saved = WebViewSupport.pickBestSavedUrl(pendingWebUrl, binding.webView.url)
+        if (saved != null) outState.putString(STATE_WEB_URL, saved)
     }
 
     override fun onStart() {
@@ -65,25 +80,26 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
                 if (!webViewLoaded) {
                     webViewLoaded = true
                     lastSeenMapsToken = container.downloadStateHolder.state.value.mapsChangedToken
-                    binding.webView.loadUrl(AppContainer.LOCAL_BASE_URL)
+                    binding.webView.loadUrl(initialWebUrl)
                 } else if (container.downloadStateHolder.state.value.mapsChangedToken != lastSeenMapsToken) {
                     onOfflineLayersChanged()
                 }
             }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "Failed to start local router: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, getString(R.string.main_router_start_failed, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        container.stopBackend()
+    override fun onResume() {
+        super.onResume()
+        if (webViewLoaded) binding.webView.evaluateJavascript("window.AppI18n && window.AppI18n.refresh()", null)
     }
+
+    override fun onStop() { super.onStop(); container.stopBackend() }
 
     override fun onDestroy() {
         binding.webView.removeJavascriptInterface(JS_BRIDGE_NAME)
-        binding.webView.destroy()
-        super.onDestroy()
+        binding.webView.destroy(); super.onDestroy()
     }
 
     override fun onOfflineLayersChanged() {
@@ -96,15 +112,24 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         binding.webView.evaluateJavascript("window.OfflineBRouterBridge && window.OfflineBRouterBridge.refreshProfiles($json)", null)
     }
 
+    private fun openLanguagePicker() {
+        if (isFinishing || isDestroyed) return
+        binding.webView.evaluateJavascript("window.location.href") { raw ->
+            WebViewSupport.unwrapJsLocalUrl(raw)?.let { pendingWebUrl = it }
+            if (!isFinishing && !isDestroyed) {
+                AppLocaleManager.showLanguagePicker(this) {
+                    binding.webView.evaluateJavascript("window.AppI18n && window.AppI18n.refresh()", null)
+                }
+            }
+        }
+    }
+
     private fun configureSystemBars() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { view, windowInsets ->
-            val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            )
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
             windowInsets
         }
@@ -120,10 +145,17 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
             bRouterEngine = container.bRouterEngine,
             onOpenDataManager = ::showDataManagerSheet,
             onOpenExportDialog = ::showExportRouteDialog,
-            onNoRouteToExport = { Toast.makeText(this, com.offlinebrouter.R.string.export_no_route, Toast.LENGTH_SHORT).show() },
-            onExportError = { msg -> Toast.makeText(this, "Export error: $msg", Toast.LENGTH_LONG).show() },
+            onNoRouteToExport = { Toast.makeText(this, R.string.export_no_route, Toast.LENGTH_SHORT).show() },
+            onExportError = { msg -> Toast.makeText(this, getString(R.string.main_export_error_fmt, msg), Toast.LENGTH_LONG).show() },
             onSetNavHudEnabled = navProvider::setEnabled,
             onViewportUpdated = { lat, lon, bbox -> container.lastViewport = Triple(lat, lon, bbox) },
+            isOnlineProvider = container::isDeviceOnline,
+            onOpenDataManagerTarget = ::showDataManagerSheet,
+            onDownloadMissingRd5 = rd5DownloadHelper::startDownload,
+            onCancelMissingRd5 = rd5DownloadHelper::cancel,
+            languageProvider = container::effectiveLanguage,
+            onOpenLanguagePicker = ::openLanguagePicker,
+            onWebModalOpen = ::handleWebModalOpen,
         )
         binding.webView.apply {
             clearCache(true)
@@ -137,50 +169,44 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
             settings.loadWithOverviewMode = true
             addJavascriptInterface(bridge, JS_BRIDGE_NAME)
             webChromeClient = AppWebChromeClient(this@MainActivity)
-            webViewClient = LocalOnlyWebViewClient()
+            webViewClient = WebViewSupport.createLocalOnlyWebViewClient(this@MainActivity)
             setDownloadListener { url, _, _, mimeType, _ -> handleWebDownload(url, mimeType) }
         }
     }
 
     private fun setupControls() { binding.dataManagerFab.setOnClickListener { queryViewportAndOpenSheet() } }
 
+    private fun handleWebModalOpen(open: Boolean) {
+        if (isDestroyed) return
+        webModalBackCallback.isEnabled = open
+        if (open) binding.dataManagerFab.hide() else binding.dataManagerFab.show()
+    }
+
     private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (binding.webView.canGoBack()) binding.webView.goBack()
-                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
-            }
-        })
+        webModalBackCallback = WebViewSupport.createWebModalBackCallback(
+            onBackPressedDispatcher, binding.webView, { !isFinishing && !isDestroyed }, binding.dataManagerFab::show,
+        )
+        onBackPressedDispatcher.addCallback(this, webModalBackCallback)
     }
 
     private fun queryViewportAndOpenSheet() {
         binding.webView.evaluateJavascript("(window.OfflineBRouterBridge && window.OfflineBRouterBridge.getViewportJson()) || ''") { raw ->
-            val (lat, lon, bbox) = parseViewportJson(raw)
-            showDataManagerSheet(lat, lon, bbox)
+            val vp = WebViewSupport.parseViewportJson(raw, container.lastViewport)
+            container.lastViewport = vp
+            showDataManagerSheet(vp.first, vp.second, vp.third)
         }
     }
 
-    private fun parseViewportJson(rawJsResult: String?): Triple<Double, Double, BBox?> {
-        val fallback = container.lastViewport ?: Triple(DEFAULT_LAT, DEFAULT_LON, null)
-        if (rawJsResult.isNullOrBlank() || rawJsResult == "null") return fallback
-        return runCatching {
-            val unwrapped = JSONObject("{\"v\":$rawJsResult}").getString("v")
-            if (unwrapped.isBlank()) return fallback
-            val obj = JSONObject(unwrapped)
-            val lat = obj.getDouble("lat")
-            val lon = obj.getDouble("lon")
-            if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return fallback
-            val bbox = obj.optJSONObject("bounds")?.let {
-                runCatching { BBox(it.getDouble("west"), it.getDouble("south"), it.getDouble("east"), it.getDouble("north")) }.getOrNull()
-            }
-            Triple(lat, lon, bbox).also { container.lastViewport = it }
-        }.getOrDefault(fallback)
-    }
-
-    private fun showDataManagerSheet(lat: Double, lon: Double, bbox: BBox?) {
+    private fun showDataManagerSheet(
+        lat: Double, lon: Double, bbox: BBox?,
+        initialTab: Int = DataManagerSheet.TAB_REGIONS,
+        focusRegionId: String? = null,
+        prefillTileId: String? = null,
+    ) {
         if (isFinishing || isDestroyed) return
         if (supportFragmentManager.findFragmentByTag(DataManagerSheet.TAG) != null) return
-        DataManagerSheet.newInstance(lat, lon, bbox).show(supportFragmentManager, DataManagerSheet.TAG)
+        DataManagerSheet.newInstance(lat, lon, bbox, initialTab, focusRegionId, prefillTileId)
+            .show(supportFragmentManager, DataManagerSheet.TAG)
     }
 
     private fun handleWebDownload(url: String, mimeType: String?) {
@@ -196,9 +222,9 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
                 }
             }
             result.onSuccess { intent ->
-                startActivity(Intent.createChooser(intent, "Share route"))
+                startActivity(Intent.createChooser(intent, getString(R.string.main_share_route_chooser)))
             }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "Download failed: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, getString(R.string.main_download_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -206,31 +232,17 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     private fun showExportRouteDialog(payload: ExportManager.PendingRoute) {
         runOnUiThread {
             try {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (supportFragmentManager.findFragmentByTag(ExportRouteDialog.TAG) != null) return@runOnUiThread
+                if (isFinishing || isDestroyed || supportFragmentManager.findFragmentByTag(ExportRouteDialog.TAG) != null) return@runOnUiThread
                 container.exportManager.pendingRoute = payload
                 ExportRouteDialog().show(supportFragmentManager, ExportRouteDialog.TAG)
             } catch (t: Throwable) {
-                Toast.makeText(this, "Cannot open export dialog: ${t.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.main_cannot_open_export_fmt, t.message ?: ""), Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    private inner class LocalOnlyWebViewClient : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val uri: Uri = request.url
-            val host = uri.host.orEmpty()
-            if (host == LocalHttpServer.BIND_HOST || host == "localhost") return false
-            if (uri.scheme == "http" || uri.scheme == "https") {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            }
-            return true
         }
     }
 
     companion object {
         private const val JS_BRIDGE_NAME = "AndroidBridge"
-        private const val DEFAULT_LAT = 48.9226
-        private const val DEFAULT_LON = 24.7111
+        private const val STATE_WEB_URL = "state_web_url"
     }
 }

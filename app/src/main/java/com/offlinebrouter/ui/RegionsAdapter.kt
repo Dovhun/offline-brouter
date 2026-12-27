@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+import com.offlinebrouter.AppLocaleManager
+import com.offlinebrouter.R
 import com.offlinebrouter.data.RegionStorage
 import com.offlinebrouter.data.UkraineRegionsCatalog.RegionSpec
 import com.offlinebrouter.databinding.ItemRegionBinding
@@ -32,7 +34,6 @@ class RegionsAdapter(
 
     private var items: List<RegionRow> = emptyList()
     private var busy: Boolean = false
-    private val dateFormat = SimpleDateFormat("d MMM", Locale.US)
 
     fun submit(newItems: List<RegionRow>, isBusy: Boolean) {
         items = newItems
@@ -46,14 +47,16 @@ class RegionsAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = items[position]
         val b = holder.binding
+        val ctx = holder.itemView.context
         b.regionName.text = row.title
 
         val inst = row.installed
         if (inst != null) {
             val sizeStr = RegionStorage.formatBytes(inst.sizeBytes)
-            val routeTag = if (row.routingReady) "Routing ✓" else "Routing missing"
-            val dateStr = dateFormat.format(Date(inst.lastModifiedMs))
-            b.regionSubtitle.text = "Map $sizeStr • $routeTag • $dateStr"
+            val routeTag = ctx.getString(if (row.routingReady) R.string.regions_row_routing_ok else R.string.regions_row_routing_missing)
+            val dateFmt = SimpleDateFormat("d MMM", Locale.forLanguageTag(AppLocaleManager.effectiveLanguage(ctx)))
+            val dateStr = dateFmt.format(Date(inst.lastModifiedMs))
+            b.regionSubtitle.text = ctx.getString(R.string.regions_row_installed_fmt, sizeStr, routeTag, dateStr)
 
             b.regionDownloadBtn.isVisible = false
             b.regionUpdateBtn.isVisible = !row.isCustomViewport || inst.bbox != null
@@ -65,7 +68,9 @@ class RegionsAdapter(
             b.regionUpdateBtn.setOnClickListener { onUpdate(row) }
             b.regionDeleteBtn.setOnClickListener { onDelete(row) }
         } else {
-            b.regionSubtitle.text = if (row.routingReady) "Routing ✓ • Map not installed" else "Map + Routing"
+            b.regionSubtitle.text = ctx.getString(
+                if (row.routingReady) R.string.regions_status_routing_only else R.string.regions_row_map_and_routing,
+            )
             b.regionDownloadBtn.isVisible = true
             b.regionUpdateBtn.isVisible = false
             b.regionDeleteBtn.isVisible = false

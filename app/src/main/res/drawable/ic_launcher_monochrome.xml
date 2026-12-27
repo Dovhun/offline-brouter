@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Destination pin (with circular cutout) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M65,29.5 C60.3,29.5 56.5,33.3 56.5,38 C56.5,44.2 65,52.5 65,52.5 C65,52.5 73.5,44.2 73.5,38 C73.5,33.3 69.7,29.5 65,29.5 Z M65,34.4 A3.6,3.6 0 1,0 65,41.6 A3.6,3.6 0 1,0 65,34.4 Z" />
+
+    <!-- Winding route from start ring to pin -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37.8,67.2 C45.2,65.2 44.5,58.5 42.2,53.5 C40.2,48.8 47.8,47.2 53.8,52.2 C58.8,56.2 63.8,55.5 65,52.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.4" />
+
+    <!-- Start waypoint ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,64.2 A3.8,3.8 0 1,0 34,71.8 A3.8,3.8 0 1,0 34,64.2 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.8" />
+
+    <!-- Offline crossed-out Wi-Fi emblem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M61,67.5 A10.5,10.5 0 0,1 75,67.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M63.8,70.7 A6.2,6.2 0 0,1 72.2,70.7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M68,72.9 A1.8,1.8 0 1,0 68,76.5 A1.8,1.8 0 1,0 68,72.9 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62,64.5 L74.5,76.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.6" />
+</vector>

@@ -21,7 +21,6 @@ import com.offlinebrouter.storage.ExportManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /**
  * Native export bottom sheet converting the active route to binary Garmin .fit (Share or SAF Save)
@@ -45,13 +44,9 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
                 val res = withContext(Dispatchers.IO) { runCatching { exportManager.writeBytesToUri(uri, bytes) } }
                 res.onSuccess {
                     val kb = (bytes.size / 1024.0).coerceAtLeast(0.1)
-                    Toast.makeText(
-                        requireContext(),
-                        String.format(Locale.US, "Saved %s (%.1f KB)", pendingSaveName, kb),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    Toast.makeText(requireContext(), getString(R.string.export_saved_fmt, pendingSaveName, kb), Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
-                    Toast.makeText(requireContext(), "Save failed: ${err.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), getString(R.string.export_save_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -75,7 +70,7 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
             return
         }
 
-        val initialName = pending.name.ifBlank { "Course" }
+        val initialName = pending.name.ifBlank { getString(R.string.export_default_name) }
         parsedRoute = runCatching { GeoJsonRouteParser.parse(pending.geoJson, initialName) }.getOrNull()
         val route = parsedRoute
         if (route == null) {
@@ -89,9 +84,8 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
             R.string.sport_auto_fmt,
             if (inferredSport == Sport.HIKING) getString(R.string.sport_hiking) else getString(R.string.sport_cycling),
         )
-        binding.routeStatsText.text = String.format(
-            Locale.US,
-            "%.2f km  •  +%d m  •  %d pts  •  %d turns",
+        binding.routeStatsText.text = getString(
+            R.string.export_stats_fmt,
             route.totalDistanceMeters / 1000.0,
             route.totalAscentMeters.toInt(),
             route.points.size,
@@ -132,7 +126,7 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
     }
 
     private fun encodeFitAndRun(pending: ExportManager.PendingRoute, action: FitAction) {
-        val name = binding.courseNameInput.text?.toString().orEmpty().ifBlank { "Course" }
+        val name = binding.courseNameInput.text?.toString().orEmpty().ifBlank { getString(R.string.export_default_name) }
         val sportOverride = selectedSportOverride()
         setButtonsEnabled(false)
         viewLifecycleOwner.lifecycleScope.launch {
@@ -152,7 +146,7 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
                     FitAction.SHARE -> shareEncodedFit(encoded)
                 }
             }.onFailure { err ->
-                Toast.makeText(requireContext(), "FIT encoding failed: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.export_fit_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -180,10 +174,10 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
                         chooserTitle = getString(R.string.open_with_chooser_title),
                     )
                 }.onFailure { err ->
-                    Toast.makeText(requireContext(), "Cannot open .FIT: ${err.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), getString(R.string.export_open_fit_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
                 }
             }.onFailure { err ->
-                Toast.makeText(requireContext(), "Failed to prepare .FIT: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.export_prepare_fit_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -195,17 +189,17 @@ class ExportRouteDialog : BottomSheetDialogFragment() {
             )
             startActivity(Intent.createChooser(intent, getString(R.string.share_fit_button)))
         }.onFailure { err ->
-            Toast.makeText(requireContext(), "Share failed: ${err.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), getString(R.string.export_share_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun shareGpx(pending: ExportManager.PendingRoute) {
-        val name = binding.courseNameInput.text?.toString().orEmpty().ifBlank { "Course" }
+        val name = binding.courseNameInput.text?.toString().orEmpty().ifBlank { getString(R.string.export_default_name) }
         runCatching { exportManager.createGpxShareIntent(name, pending.gpx, parsedRoute) }
             .onSuccess { intent ->
                 startActivity(Intent.createChooser(intent, getString(R.string.share_gpx_button)))
             }.onFailure { err ->
-                Toast.makeText(requireContext(), "GPX share failed: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.export_gpx_share_failed_fmt, err.message ?: ""), Toast.LENGTH_LONG).show()
             }
     }
 

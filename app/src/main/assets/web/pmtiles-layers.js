@@ -5,6 +5,9 @@
     var BASE_NAME = 'Offline Vector (PMTiles)';
     var HYBRID_NAME = 'Esri Hybrid (Satellite + OSM)';
     var CONTOURS_NAME = 'Contours / Relief (PMTiles)';
+    var BASE_ID = 'offline_vector';
+    var HYBRID_ID = 'esri_hybrid';
+    var CONTOURS_ID = 'offline_contours';
 
     var styleCache = null;
     var versionSeq = 1;
@@ -72,7 +75,7 @@
         var style = loadOutdoorStyleSync();
         if (!style || !style.sources || !style.sources.protomaps) return null;
         style.sources.protomaps.url = baseVectorUrl(token);
-        return attachMapLibreErrorLogging(
+        var layer = attachMapLibreErrorLogging(
             L.maplibreGL({
                 style: style,
                 interactive: false,
@@ -82,6 +85,8 @@
             }),
             'base'
         );
+        layer.id = BASE_ID;
+        return layer;
     }
 
     function createEsriHybridLayer(token, hasBasePmtiles) {
@@ -90,7 +95,7 @@
         var sourceUrl = hasBasePmtiles ? baseVectorUrl(token) : null;
         var style = window.OfflineHybridStyle.buildHybridStyle(outdoorStyle, sourceUrl);
         var attr = 'Tiles &copy; Esri &mdash; &copy; OpenStreetMap contributors';
-        return attachMapLibreErrorLogging(
+        var layer = attachMapLibreErrorLogging(
             L.maplibreGL({
                 style: style,
                 interactive: false,
@@ -100,6 +105,8 @@
             }),
             'base'
         );
+        layer.id = HYBRID_ID;
+        return layer;
     }
 
     function buildContoursStyle(tileUrl, callback) {
@@ -179,16 +186,12 @@
     }
 
     window.OfflineMapLayers = {
-        ORIGIN: ORIGIN,
-        BASE_NAME: BASE_NAME,
-        HYBRID_NAME: HYBRID_NAME,
-        CONTOURS_NAME: CONTOURS_NAME,
+        ORIGIN: ORIGIN, BASE_NAME: BASE_NAME, HYBRID_NAME: HYBRID_NAME, CONTOURS_NAME: CONTOURS_NAME,
+        BASE_ID: BASE_ID, HYBRID_ID: HYBRID_ID, CONTOURS_ID: CONTOURS_ID,
         nextVersion: function () { return versionSeq++; },
-        readInitialStatus: readInitialStatus,
-        isRemovedLayer: isRemovedLayer,
+        readInitialStatus: readInitialStatus, isRemovedLayer: isRemovedLayer,
         pruneRemovedLayersConfig: pruneRemovedLayersConfig,
-        createBasePmtilesLayer: createBasePmtilesLayer,
-        createEsriHybridLayer: createEsriHybridLayer,
+        createBasePmtilesLayer: createBasePmtilesLayer, createEsriHybridLayer: createEsriHybridLayer,
         attachContoursOverlay: function (map, layersControl, token, currentLayerRef, onCreated, addNow) {
             if (!map || !layersControl || typeof L.maplibreGL !== 'function') return;
             ensureContoursPane(map);
@@ -201,14 +204,12 @@
                 }
                 var layer = attachMapLibreErrorLogging(
                     L.maplibreGL({
-                        style: style,
-                        interactive: false,
-                        pane: 'contoursPane',
+                        style: style, interactive: false, pane: 'contoursPane',
                         attribution: '&copy; OpenStreetMap contributors',
                         attributionControl: { customAttribution: '&copy; OpenStreetMap contributors' },
-                    }),
-                    'contours'
+                    }), 'contours'
                 );
+                layer.id = CONTOURS_ID;
                 layersControl.addOverlay(layer, CONTOURS_NAME);
                 if (addNow) layer.addTo(map);
                 onCreated(layer);

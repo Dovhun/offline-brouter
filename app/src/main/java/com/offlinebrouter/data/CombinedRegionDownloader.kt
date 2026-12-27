@@ -1,5 +1,8 @@
 package com.offlinebrouter.data
 
+import android.content.Context
+import com.offlinebrouter.AppLocaleManager
+import com.offlinebrouter.R
 import com.offlinebrouter.data.UkraineRegionsCatalog.RegionSpec
 import com.offlinebrouter.storage.PmtilesBboxPlanner
 import com.offlinebrouter.storage.PmtilesBboxPlanner.BBox
@@ -18,6 +21,7 @@ import java.util.Locale
  * custom viewports, and deduplicated "Update All" batches with atomic .tmp swaps.
  */
 class CombinedRegionDownloader(
+    private val appContext: Context,
     private val segmentManager: SegmentManager,
     private val regionStorage: RegionStorage,
     private val extractor: PmtilesExtractor,
@@ -36,12 +40,15 @@ class CombinedRegionDownloader(
     @Volatile
     private var cachedProtomapsUrl: String? = null
 
+    private fun lctx(): Context = AppLocaleManager.localizedContext(appContext)
+    private fun lang(): String = AppLocaleManager.effectiveLanguage(appContext)
+
     suspend fun resolveProtomapsUrl(overrideUrl: String? = null): String {
         val clean = overrideUrl?.trim().orEmpty()
         if (clean.startsWith("http://") || clean.startsWith("https://")) return clean
         cachedProtomapsUrl?.let { return it }
         val discovered = withContext(Dispatchers.IO) { PmtilesBboxPlanner.resolveLatestProtomapsUrl() }
-            ?: throw IOException("Cannot reach build.protomaps.com — check internet or set URL in Advanced")
+            ?: throw IOException(lctx().getString(R.string.dl_protomaps_unreachable))
         cachedProtomapsUrl = discovered
         return discovered
     }
@@ -53,20 +60,25 @@ class CombinedRegionDownloader(
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): OpResult = withContext(Dispatchers.IO) {
-        val verb = if (forceUpdate) "Updating" else "Downloading"
+        val ctx = lctx()
+        val regionName = region.displayName(lang())
         val requiredTiles = UkraineRegionsCatalog.requiredRd5Tiles(region.bbox)
         val tilesToFetch = if (forceUpdate) requiredTiles else requiredTiles.filter { !segmentManager.isInstalled(it) }
 
-        downloadRoutingTiles(tilesToFetch, verb, isCancelled, onProgress)
+        downloadRoutingTiles(ctx, tilesToFetch, forceUpdate, isCancelled, onProgress)
 
         checkCancelled(isCancelled)
-        onProgress(Progress("$verb map: ${region.nameUk}", "Resolving latest Protomaps build…", null))
+        val mapHeadline = ctx.getString(
+            if (forceUpdate) R.string.dl_headline_map_updating else R.string.dl_headline_map_downloading,
+            regionName,
+        )
+        onProgress(Progress(mapHeadline, ctx.getString(R.string.dl_resolving_protomaps), null))
         val sourceUrl = resolveProtomapsUrl(sourceUrlOverride)
 
         val outFile = regionStorage.regionFile(region.id)
-        val res = extractRegionMap(sourceUrl, region.bbox, outFile, "$verb map: ${region.nameUk}", isCancelled, onProgress)
+        val res = extractRegionMap(sourceUrl, region.bbox, outFile, mapHeadline, isCancelled, onProgress)
         OpResult(
-            summary = "${region.nameUk}: ${RegionStorage.formatBytes(res.sizeBytes)} (z15) • ${requiredTiles.size} routing tile(s)",
+            summary = ctx.getString(R.string.dl_summary_region, regionName, RegionStorage.formatBytes(res.sizeBytes), requiredTiles.size),
             mapsChanged = true,
         )
     }
@@ -77,18 +89,20 @@ class CombinedRegionDownloader(
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): OpResult = withContext(Dispatchers.IO) {
+        val ctx = lctx()
         val requiredTiles = UkraineRegionsCatalog.requiredRd5Tiles(bbox)
         val missingTiles = requiredTiles.filter { !segmentManager.isInstalled(it) }
-        downloadRoutingTiles(missingTiles, "Downloading", isCancelled, onProgress, ignoreNotFound = true)
+        downloadRoutingTiles(ctx, missingTiles, isUpdate = false, isCancelled, onProgress, ignoreNotFound = true)
 
         checkCancelled(isCancelled)
-        onProgress(Progress("Downloading viewport map", "Resolving latest Protomaps build…", null))
+        val mapHeadline = ctx.getString(R.string.dl_headline_viewport_map)
+        onProgress(Progress(mapHeadline, ctx.getString(R.string.dl_resolving_protomaps), null))
         val sourceUrl = resolveProtomapsUrl(sourceUrlOverride)
 
         val outFile = regionStorage.regionFile(UkraineRegionsCatalog.CUSTOM_VIEWPORT_ID)
-        val res = extractRegionMap(sourceUrl, bbox, outFile, "Downloading viewport map", isCancelled, onProgress)
+        val res = extractRegionMap(sourceUrl, bbox, outFile, mapHeadline, isCancelled, onProgress)
         OpResult(
-            summary = "Viewport saved: ${RegionStorage.formatBytes(res.sizeBytes)} (z15) • routing ready",
+            summary = ctx.getString(R.string.dl_summary_viewport, RegionStorage.formatBytes(res.sizeBytes)),
             mapsChanged = true,
         )
     }
@@ -98,8 +112,10 @@ class CombinedRegionDownloader(
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): OpResult = withContext(Dispatchers.IO) {
+        val ctx = lctx()
+        val currentLang = lang()
         val installed = regionStorage.listInstalledRegions()
-        if (installed.isEmpty()) return@withContext OpResult("No installed regions to update", mapsChanged = false)
+        if (installed.isEmpty()) return@withContext OpResult(ctx.getString(R.string.dl_summary_no_regions), mapsChanged = false)
 
         val catalogIds = installed.mapNotNull { r -> UkraineRegionsCatalog.findById(r.regionId)?.id }
         val uniqueTiles = LinkedHashSet(UkraineRegionsCatalog.uniqueRequiredRd5Tiles(catalogIds))
@@ -109,10 +125,10 @@ class CombinedRegionDownloader(
             }
         }
         val tileList = uniqueTiles.sorted()
-        downloadRoutingTiles(tileList, "Updating", isCancelled, onProgress, ignoreNotFound = true)
+        downloadRoutingTiles(ctx, tileList, isUpdate = true, isCancelled, onProgress, ignoreNotFound = true)
 
         checkCancelled(isCancelled)
-        onProgress(Progress("Updating maps", "Resolving latest Protomaps build…", null))
+        onProgress(Progress(ctx.getString(R.string.dl_headline_updating_maps), ctx.getString(R.string.dl_resolving_protomaps), null))
         val sourceUrl = resolveProtomapsUrl(sourceUrlOverride)
 
         var updatedMaps = 0
@@ -120,14 +136,14 @@ class CombinedRegionDownloader(
             checkCancelled(isCancelled)
             val spec = UkraineRegionsCatalog.findById(item.regionId)
             val bbox = spec?.bbox ?: item.bbox ?: continue
-            val label = spec?.nameUk ?: VIEWPORT_LABEL
-            val headline = "Updating maps ${idx + 1}/${installed.size}: $label"
+            val label = spec?.displayName(currentLang) ?: ctx.getString(R.string.regions_custom_viewport_label)
+            val headline = ctx.getString(R.string.dl_headline_updating_maps_item, idx + 1, installed.size, label)
             extractRegionMap(sourceUrl, bbox, regionStorage.regionFile(item.regionId), headline, isCancelled, onProgress)
             updatedMaps++
         }
 
         OpResult(
-            summary = "Updated $updatedMaps region(s) & ${tileList.size} routing tile(s)",
+            summary = ctx.getString(R.string.dl_summary_updated_all, updatedMaps, tileList.size),
             mapsChanged = updatedMaps > 0,
         )
     }
@@ -136,24 +152,43 @@ class CombinedRegionDownloader(
         tileName: String,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
+    ): OpResult = downloadSegments(listOf(tileName), isCancelled, onProgress)
+
+    suspend fun downloadSegments(
+        tileNames: List<String>,
+        isCancelled: () -> Boolean,
+        onProgress: (Progress) -> Unit,
     ): OpResult = withContext(Dispatchers.IO) {
-        downloadRoutingTiles(listOf(tileName), "Downloading", isCancelled, onProgress)
-        val size = segmentManager.listInstalledSegments().firstOrNull { it.name == tileName }?.sizeBytes ?: 0L
-        OpResult("Downloaded $tileName (${RegionStorage.formatBytes(size)})", mapsChanged = false)
+        val ctx = lctx()
+        val distinct = tileNames.distinct()
+        require(distinct.isNotEmpty()) { "No valid routing tiles specified" }
+        downloadRoutingTiles(ctx, distinct, isUpdate = false, isCancelled, onProgress)
+        val installed = segmentManager.listInstalledSegments().associateBy { it.name }
+        val totalBytes = distinct.sumOf { installed[it]?.sizeBytes ?: 0L }
+        val sizeStr = RegionStorage.formatBytes(totalBytes)
+        val summary = if (distinct.size == 1) {
+            ctx.getString(R.string.download_complete, distinct[0], sizeStr)
+        } else {
+            ctx.getString(R.string.dl_summary_multi_segments, distinct.size, sizeStr)
+        }
+        OpResult(summary, mapsChanged = false)
     }
 
     private suspend fun downloadRoutingTiles(
+        ctx: Context,
         tiles: List<String>,
-        verb: String,
+        isUpdate: Boolean,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
         ignoreNotFound: Boolean = false,
     ) {
         if (tiles.isEmpty()) return
+        val headlineRes = if (isUpdate) R.string.dl_headline_routing_updating else R.string.dl_headline_routing_downloading
+        val connecting = ctx.getString(R.string.download_starting)
         for ((idx, tile) in tiles.withIndex()) {
             checkCancelled(isCancelled)
-            val headline = "$verb routing ${idx + 1}/${tiles.size}: $tile"
-            onProgress(Progress(headline, "Connecting to brouter.de…", null))
+            val headline = ctx.getString(headlineRes, idx + 1, tiles.size, tile)
+            onProgress(Progress(headline, connecting, null))
             val result = segmentManager.downloadSegment(tile) { downloaded, total ->
                 val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else null
                 val detail = if (pct != null) {
@@ -166,7 +201,7 @@ class CombinedRegionDownloader(
             result.onFailure { err ->
                 if (err is CancellationException) throw err
                 val isOcean404 = ignoreNotFound && err.message?.contains("not found", ignoreCase = true) == true
-                if (!isOcean404) throw IOException("Routing tile $tile failed: ${err.message}", err)
+                if (!isOcean404) throw IOException(ctx.getString(R.string.dl_routing_tile_failed_fmt, tile, err.message ?: ""), err)
             }
         }
     }

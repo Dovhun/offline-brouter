@@ -72,27 +72,27 @@ class DownloadStateHolder {
         }
     }
 
-    fun markCancelled() {
+    fun markCancelled(message: String = "Cancelled — existing offline data intact") {
         _state.update { current ->
             current.copy(
                 status = Status.CANCELLED,
                 headline = "",
                 detail = "",
                 percent = null,
-                message = "Cancelled — existing offline data intact",
+                message = message,
                 dataChangedToken = current.dataChangedToken + 1L,
             )
         }
     }
 
-    fun markFailed(reason: String) {
+    fun markFailed(reason: String, formattedMessage: String = "Failed: $reason") {
         _state.update { current ->
             current.copy(
                 status = Status.FAILED,
                 headline = "",
                 detail = "",
                 percent = null,
-                message = "Failed: $reason",
+                message = formattedMessage,
                 dataChangedToken = current.dataChangedToken + 1L,
             )
         }

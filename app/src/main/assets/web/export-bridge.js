@@ -3,6 +3,10 @@
 
     var activeExportCtrl = null;
 
+    function tr(key, vars) {
+        return (window.AppI18n && typeof AppI18n.t === 'function') ? AppI18n.t(key, vars) : key;
+    }
+
     function reportExportError(err) {
         var msg = (err && err.message) ? err.message : String(err || 'Export failed');
         try { console.error('[Export]', err); } catch (_c) {}
@@ -12,7 +16,7 @@
                 return;
             }
         } catch (_b) {}
-        try { if (typeof window.alert === 'function') window.alert('Export error: ' + msg); } catch (_a) {}
+        try { if (typeof window.alert === 'function') window.alert(tr('export_error_prefix') + msg); } catch (_a) {}
     }
 
     function keepExportButtonEnabled() {
@@ -52,7 +56,9 @@
             var profile = getSelectedProfile();
             var distEl = document.getElementById('distance');
             var distText = (distEl && distEl.textContent) ? distEl.textContent.trim() : '';
-            var defaultName = (distText && distText !== '-') ? ('Route ' + distText + 'km') : 'Course';
+            var defaultName = (distText && distText !== '-')
+                ? tr('export_default_route', { dist: distText })
+                : tr('export_default_course');
             var nameEl = document.getElementById('trackname');
             var name = (nameEl && nameEl.value && nameEl.value.trim()) ? nameEl.value.trim() : defaultName;
 

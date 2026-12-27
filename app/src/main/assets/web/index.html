@@ -115,8 +115,17 @@
                             >
                         </div>
                     </div>
+                    <div class="nav-item" id="appLangItem">
+                        <button
+                            type="button"
+                            id="appLangBtn"
+                            class="app-lang-pill"
+                            aria-label="Change language"
+                            title="Language"
+                        >EN</button>
+                    </div>
                     <div
-                        class="nav-item"
+                        class="nav-item navbar-about-item"
                         data-i18n="[title]keyboard.generic-shortcut"
                         data-i18n-options='{ "action": "$t(about.tooltip)", "key": "H" }'
                         title="Show more information about BRouter-Web"
@@ -1272,8 +1281,13 @@
         <script src="pmtiles-multiplexer.js"></script>
         <script src="hybrid-style.js"></script>
         <script src="pmtiles-layers.js"></script>
+        <script src="layer-persistence.js"></script>
+        <script src="i18n.js"></script>
+        <script src="i18n-modals.js"></script>
         <script src="export-bridge.js"></script>
         <script src="route-guard.js"></script>
+        <script src="route-fallback-ui.js"></script>
+        <script src="route-fallback.js"></script>
         <script src="app-bridge.js"></script>
         <script src="nav-hud.js"></script>
     </body>

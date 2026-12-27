@@ -1,6 +1,8 @@
 package com.offlinebrouter
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.offlinebrouter.data.CombinedRegionDownloader
 import com.offlinebrouter.data.DownloadStateHolder
 import com.offlinebrouter.data.RegionStorage
@@ -24,7 +26,7 @@ class AppContainer private constructor(private val appContext: Context) {
     val exportManager: ExportManager = ExportManager(appContext)
     val pmtilesExtractor: PmtilesExtractor = PmtilesExtractor()
     val combinedDownloader: CombinedRegionDownloader =
-        CombinedRegionDownloader(segmentManager, regionStorage, pmtilesExtractor)
+        CombinedRegionDownloader(appContext, segmentManager, regionStorage, pmtilesExtractor)
     val downloadStateHolder: DownloadStateHolder = DownloadStateHolder()
     @Volatile
     var lastViewport: Triple<Double, Double, BBox?>? = null
@@ -66,6 +68,17 @@ class AppContainer private constructor(private val appContext: Context) {
         server = null
         bRouterEngine.stop()
     }
+
+    fun localizedContext(): Context = AppLocaleManager.localizedContext(appContext)
+
+    fun effectiveLanguage(): String = AppLocaleManager.effectiveLanguage(appContext)
+
+    fun isDeviceOnline(): Boolean = runCatching {
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 
     private fun openWebAsset(relativePath: String) = try {
         appContext.assets.open("web/$relativePath")

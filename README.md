@@ -2,7 +2,7 @@
 
 **English** | [Українська](README.uk.md)
 
-Lightweight (~5.4 MB / 5.37 MB release APK), 100% offline Android cycling and hiking route planner powered by **BRouter**, **MapLibre GL**, and **PMTiles (`z15`)**, with **Esri Hybrid** satellite overlay and direct binary `.fit` course sync to **Garmin** devices over Bluetooth Low Energy (BLE) — no internet and no Garmin Connect required.
+Lightweight (~5.9 MB / 5.90 MB release APK), 100% offline Android cycling and hiking route planner powered by **BRouter**, **MapLibre GL**, and **PMTiles (`z15`)**, with **Esri Hybrid** satellite overlay and direct binary `.fit` course sync to **Garmin** devices over Bluetooth Low Energy (BLE) — no internet and no Garmin Connect required.
 
 Repository: [https://github.com/Dovhun/offline-brouter](https://github.com/Dovhun/offline-brouter) · [Changelog](CHANGELOG.md)
 
@@ -21,9 +21,10 @@ Repository: [https://github.com/Dovhun/offline-brouter](https://github.com/Dovhu
 - **Single & Batch Atomic Updates (`↻` and `Update All`):** Refresh maps and routing for a single oblast or batch-update all installed regions in one pass (shared `.rd5` tiles are downloaded only once). All installs and updates write to `.tmp` and swap atomically so cancellation or errors never corrupt installed offline data.
 - **Screen-Off Resilient Background Downloads:** Downloads run inside a `dataSync` `ForegroundService` with CPU/Wi-Fi wake locks, automatic `.rd5` HTTP `Range` (`206 Partial Content`) resume on mid-stream drops, and a 1-tap battery-optimization banner when Android restricts background usage.
 - **Outdoor Vector & Satellite Map Layers:** **`Offline Vector (PMTiles)`**, **`Esri Hybrid (Satellite + OSM)`** (clearly separating wide dirt/forest `track` roads in yellow, narrow `path`/`footway` trails in orange, `service` lanes in off-white with dark casing, and `cycleway` in cyan), `Esri World Imagery`, `OpenStreetMap`, `OpenTopoMap`, and overlays (hillshading, waymarked cycling/hiking routes, and local contour PMTiles).
-- **Full Offline BRouter Routing:** Bundled authentic upstream profiles (`trekking`, `fastbike`, `fastbike-verylowtraffic`, `gravel`, `mtb`, `hiking-mountain`, `shortest`, `car-vario`) plus custom `.brf` profile import via Android SAF.
+- **Full Offline BRouter Routing:** Bundled authentic upstream profiles (`trekking`, `fastbike`, `fastbike-verylowtraffic`, `gravel`, `mtb`, `hiking-mountain`, `shortest`, `car-vario`) plus custom `.brf` profile import via Android SAF. If an area's `.rd5` segment is missing, a smart banner suggests the matching oblast and offers 1-tap in-place `.rd5` segment download with automatic local rerouting once downloaded.
 - **Direct Offline Garmin BLE `.fit` Course Sync:** Built-in Garmin FIT Course encoder (DEM elevation for **ClimbPro**, monotonic timestamps, up to 200 turn-by-turn cues, Cyrillic-to-ASCII transliteration) and direct BLE transfer via Garmin Multi-Link / GFDI — courses appear immediately in **Courses** without rebooting the device or stopping Garmin Connect. Also includes `Open in Garmin Connect (.FIT)`, Save `.FIT` to Downloads, and `.GPX` sharing.
 - **Track Underlay & Foreground GPS HUD:** Import `.gpx` / `.kml` / `.geojson` tracks as a separate reference overlay (`Track Layer`), plus a lightweight foreground GPS & compass HUD with **Heading-Up** map rotation, remaining distance/ascent, and > 50 m off-track alert.
+- **Bilingual `EN / UK` UI (`System / Українська / English`):** Instant in-app language switcher (`EN` / `УК`) right in the top navbar covering native sheets, foreground download notifications, custom map overlays, top-bar `Export` / `Import`, and `Import` modals while preserving map viewport, active base layer, profile, and route across switches.
 - **`Advanced` Tab for Power Users:** Download arbitrary map viewports (`z15` map + routing for trips outside Ukraine), manage individual `.rd5` tiles manually, edit the Protomaps source URL, and attach local base or contour `.pmtiles` files with zero copying via SAF.
 
 ---
