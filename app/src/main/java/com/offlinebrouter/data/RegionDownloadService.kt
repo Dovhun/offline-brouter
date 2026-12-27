@@ -78,8 +78,10 @@ class RegionDownloadService : Service() {
                 if (!timedOutFlag.get()) holder.markCancelled(lctx.getString(R.string.dl_cancelled_intact))
             } catch (t: Throwable) {
                 Log.w(TAG, "Download task failed: ${t.message}", t)
-                val reason = t.message ?: t.javaClass.simpleName
-                holder.markFailed(reason, lctx.getString(R.string.dl_failed_fmt, reason))
+                if (!timedOutFlag.get()) {
+                    val reason = t.message ?: t.javaClass.simpleName
+                    holder.markFailed(reason, lctx.getString(R.string.dl_failed_fmt, reason))
+                }
             } finally {
                 holder.setCancelHook(null)
                 wakeLocks.release()

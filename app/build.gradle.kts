@@ -15,8 +15,8 @@ val keystoreProps = Properties().apply {
 }
 
 fun resolveSigningProp(propKey: String, envKey: String): String? =
-    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotBlank() }
 
 val releaseStorePath = resolveSigningProp("storeFile", "RELEASE_STORE_FILE")
 val releaseStorePassword = resolveSigningProp("storePassword", "RELEASE_STORE_PASSWORD")
@@ -63,8 +63,8 @@ android {
         applicationId = "com.offlinebrouter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     androidResources {

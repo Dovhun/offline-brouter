@@ -106,7 +106,7 @@ class LocalHttpServerSecurityTest {
         )
         assertEquals(413, hugeCode)
 
-        val overLimit = BRouterEngine.MAX_PROFILE_CHARS + 1
+        val overLimit = LocalHttpServer.MAX_PROFILE_POST_BYTES + 1L
         val boundaryCode = sendRawHttp(
             "POST /brouter/profile HTTP/1.1\r\n" +
                 "Host: 127.0.0.1\r\nContent-Length: $overLimit\r\nConnection: close\r\n\r\n",
@@ -124,6 +124,56 @@ class LocalHttpServerSecurityTest {
                 "Host: 127.0.0.1\r\nContent-Length: not-a-number\r\nConnection: close\r\n\r\n",
         )
         assertEquals(413, invalidLenCode)
+    }
+
+    @Test
+    fun `post brouter enforces Content-Length before parseBody while get brouter is unaffected`() {
+        val missingLenCode = sendRawHttp(
+            "POST /brouter HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        assertEquals(413, missingLenCode)
+
+        val overLimit = LocalHttpServer.MAX_ROUTE_POST_BYTES + 1L
+        val oversizedCode = sendRawHttp(
+            "POST /brouter HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\nContent-Length: $overLimit\r\nConnection: close\r\n\r\n",
+        )
+        assertEquals(413, oversizedCode)
+
+        // Normal GET /brouter without Content-Length reaches the router (400 missing params/segments, never 413)
+        val getCode = sendRawHttp(
+            "GET /brouter?lonlats=24.0,49.0|24.1,49.1&profile=trekking HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        assertTrue("GET /brouter must not be rejected with 413, got $getCode", getCode != 413 && getCode != 403)
+    }
+
+    @Test
+    fun `profile upload allows Cyrillic UTF-8 body above MAX_PROFILE_CHARS bytes when char count is within limit`() {
+        // 60,000 Cyrillic letters = 120,000 UTF-8 bytes (> MAX_PROFILE_CHARS), but ~60,020 chars (< MAX_PROFILE_CHARS)
+        val cyrillicProfile = "---context:global\n# " + "а".repeat(60_000)
+        val bodyBytes = cyrillicProfile.toByteArray(Charsets.UTF_8)
+        assertTrue(bodyBytes.size > BRouterEngine.MAX_PROFILE_CHARS)
+        assertTrue(cyrillicProfile.length <= BRouterEngine.MAX_PROFILE_CHARS)
+
+        val conn = (URL("$baseUrl/brouter/profile").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Origin", LocalHttpServer.ALLOWED_ORIGIN)
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            setFixedLengthStreamingMode(bodyBytes.size)
+        }
+        try {
+            conn.outputStream.use { it.write(bodyBytes) }
+            assertEquals(200, conn.responseCode)
+            val resp = conn.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            assertTrue("Expected profileid JSON response, got: $resp", resp.contains("\"profileid\":\"custom_"))
+        } finally {
+            conn.disconnect()
+        }
     }
 
     @Test

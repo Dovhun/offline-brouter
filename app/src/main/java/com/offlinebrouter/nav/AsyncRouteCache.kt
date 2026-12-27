@@ -5,6 +5,7 @@ import com.offlinebrouter.server.BRouterEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -18,13 +19,17 @@ internal class AsyncRouteCache(
     private val onRouteReady: () -> Unit,
 ) {
     private val progressCache = RouteProgressMath.ProgressCache()
+    @Volatile
     private var cachedGeoJson: String? = null
+    @Volatile
     private var cachedParsedRoute: GeoJsonRouteParser.ParsedRoute? = null
     private var parseJob: Job? = null
 
     fun reset() {
         parseJob?.cancel()
         parseJob = null
+        cachedGeoJson = null
+        cachedParsedRoute = null
         progressCache.reset()
     }
 
@@ -52,7 +57,7 @@ internal class AsyncRouteCache(
                 val parsed = withContext(Dispatchers.Default) {
                     runCatching { GeoJsonRouteParser.parse(geo) }.getOrNull()
                 }
-                if (cachedGeoJson === geo) {
+                if (isActive && cachedGeoJson === geo) {
                     cachedParsedRoute = parsed
                     onRouteReady()
                 }
