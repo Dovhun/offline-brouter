@@ -1,6 +1,6 @@
 # Offline BRouter (Android)
 
-Легкий (~8 МБ у release APK), повністю автономний Android-додаток для планування вело- та піших маршрутів на базі **BRouter** з офлайн-векторними картами **PMTiles (`z15`)**, супутниковим гібридом **Esri Hybrid** та прямою передачею `.fit`-курсів на **Garmin** через Bluetooth Low Energy (BLE) — без інтернету і без Garmin Connect.
+Легкий (~5.4 МБ / 5.37 MB у release APK), повністю автономний Android-додаток для планування вело- та піших маршрутів на базі **BRouter** з офлайн-векторними картами **PMTiles (`z15`)**, супутниковим гібридом **Esri Hybrid** та прямою передачею `.fit`-курсів на **Garmin** через Bluetooth Low Energy (BLE) — без інтернету і без Garmin Connect.
 
 Репозиторій: [https://github.com/Dovhun/offline-brouter](https://github.com/Dovhun/offline-brouter)
 

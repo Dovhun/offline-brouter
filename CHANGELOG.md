@@ -23,4 +23,4 @@ Initial public release.
 - **Foreground GPS & Compass HUD + Track Underlay:**
   - 1 Hz GPS + smoothed compass heading cone, Heading-Up 6-pane map rotation, remaining distance/ascent pill, and > 50 m off-track warning.
   - Offline GPX/KML/GeoJSON `Track Layer` underlay import via SAF file chooser and WebView loopback geolocation.
-- **Production Release Hardening:** R8 minification & resource shrinking (~8 MB release APK), surgical ProGuard rules, HTTPS-only external network security policy (loopback-only cleartext), and safe local keystore signing support.
+- **Production Release Hardening:** R8 minification & resource shrinking (~5.4 MB / 5.37 MB release APK), surgical ProGuard rules, HTTPS-only external network security policy (loopback-only cleartext), and safe local keystore signing support.
