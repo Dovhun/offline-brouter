@@ -160,6 +160,10 @@ class BRouterEngine internal constructor(
 
         customProfileDir.mkdirs()
         val target = File(customProfileDir, "$id.brf")
+        if (!target.exists()) {
+            val count = customProfileDir.listFiles { f -> f.isFile && f.name.endsWith(".brf") }?.size ?: 0
+            require(count < MAX_CUSTOM_PROFILES) { "Maximum number of custom profiles ($MAX_CUSTOM_PROFILES) reached" }
+        }
         val tmp = File(customProfileDir, "$id.brf.tmp")
         tmp.writeText(content, StandardCharsets.UTF_8)
         if (!tmp.renameTo(target)) {
@@ -230,6 +234,7 @@ class BRouterEngine internal constructor(
         const val DEFAULT_TIMEOUT_MS = 45_000L
         const val DEFAULT_MEMORY_CLASS_MB = 128
         const val MAX_PROFILE_CHARS = 100_000
+        const val MAX_CUSTOM_PROFILES = 64
         private val SAFE_CUSTOM_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     }
 }

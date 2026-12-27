@@ -24,7 +24,6 @@ import com.offlinebrouter.bridge.WebAppBridge
 import com.offlinebrouter.bridge.WebViewSupport
 import com.offlinebrouter.databinding.ActivityMainBinding
 import com.offlinebrouter.nav.LocationCompassProvider
-import com.offlinebrouter.server.LocalHttpServer
 import com.offlinebrouter.storage.ExportManager
 import com.offlinebrouter.storage.PmtilesBboxPlanner.BBox
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +43,7 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     private lateinit var navProvider: LocationCompassProvider
     private lateinit var rd5DownloadHelper: Rd5DownloadBridgeHelper
     private lateinit var webModalBackCallback: OnBackPressedCallback
+    private val notifPermission = NotificationPermissionRequester(this) { this }
     private var webViewLoaded = false
     private var lastSeenMapsToken = 0L
     private var initialWebUrl: String = AppContainer.LOCAL_BASE_URL
@@ -58,7 +58,9 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
         initialWebUrl = savedInstanceState?.getString(STATE_WEB_URL)
             ?.takeIf(WebViewSupport::isLocalUrl) ?: AppContainer.LOCAL_BASE_URL
         navProvider = LocationCompassProvider(this, container.bRouterEngine) { binding.webView }
-        rd5DownloadHelper = Rd5DownloadBridgeHelper(this, container, lifecycleScope) { binding.webView }
+        rd5DownloadHelper = Rd5DownloadBridgeHelper(
+            this, container, lifecycleScope, notifPermission::requestOnceIfNeeded,
+        ) { binding.webView }
         setupBackNavigation()
         configureWebView()
         setupControls()
@@ -210,13 +212,13 @@ class MainActivity : AppCompatActivity(), DataManagerSheet.Host {
     }
 
     private fun handleWebDownload(url: String, mimeType: String?) {
+        if (!WebViewSupport.isAllowedLocalOrigin(url)) return
         val parsed = Uri.parse(url)
-        if (parsed.host != LocalHttpServer.BIND_HOST && parsed.host != "localhost") return
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = java.net.URL(url).openStream().use { it.readBytes() }
-                    val ext = parsed.getQueryParameter("format")?.lowercase() ?: "gpx"
+                    val ext = WebViewSupport.resolveDownloadExtension(parsed.getQueryParameter("format"))
+                    val bytes = WebViewSupport.downloadLocalBytes(url)
                     val name = parsed.getQueryParameter("trackname")?.ifBlank { null } ?: "route"
                     container.exportManager.writeAndCreateShareIntent("$name.$ext", bytes, mimeType ?: "*/*")
                 }

@@ -21,6 +21,7 @@ class Rd5DownloadBridgeHelper(
     private val context: Context,
     private val container: AppContainer,
     private val scope: CoroutineScope,
+    private val onBeforeStart: () -> Unit = {},
     private val webViewProvider: () -> WebView?,
 ) {
     private var collectorJob: Job? = null
@@ -67,6 +68,7 @@ class Rd5DownloadBridgeHelper(
             lctx.getString(R.string.dl_title_multi_segments, missing.size)
         }
         emit("running", headline = initialHeadline, detail = lctx.getString(R.string.download_starting))
+        onBeforeStart()
         RegionDownloadService.startSegments(context, missing)
     }
 

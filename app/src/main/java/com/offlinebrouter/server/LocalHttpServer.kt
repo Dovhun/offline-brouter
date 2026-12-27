@@ -69,6 +69,7 @@ class LocalHttpServer(
     }
 
     private fun handleRouteRequest(session: IHTTPSession): Response {
+        if (isDisallowedOrigin(session)) return corsText(Status.FORBIDDEN, "Forbidden origin")
         val params = LinkedHashMap<String, String>()
         if (session.method == Method.POST) runCatching { session.parseBody(HashMap()) }
         for ((k, v) in session.parameters) if (v.isNotEmpty()) params[k] = v[0]
@@ -83,6 +84,12 @@ class LocalHttpServer(
 
     private fun handleProfileUpload(session: IHTTPSession, uri: String): Response {
         if (session.method != Method.POST) return corsText(Status.METHOD_NOT_ALLOWED, "POST required")
+        if (isDisallowedOrigin(session)) return corsText(Status.FORBIDDEN, "Forbidden origin")
+        val contentLength = session.headers["content-length"]?.trim()?.toLongOrNull()
+        if (contentLength == null || contentLength < 0L || contentLength > BRouterEngine.MAX_PROFILE_CHARS) {
+            return corsText(Status.PAYLOAD_TOO_LARGE, "Profile exceeds max size")
+                .apply { addHeader("Connection", "close") }
+        }
         val files = HashMap<String, String>()
         try { session.parseBody(files) } catch (e: Exception) {
             return corsText(Status.BAD_REQUEST, e.message ?: "Bad body")
@@ -163,6 +170,11 @@ class LocalHttpServer(
         return if (segments.any { it.isEmpty() || it == "." || it == ".." }) null else raw
     }
 
+    private fun isDisallowedOrigin(session: IHTTPSession): Boolean {
+        val origin = session.headers["origin"] ?: return false
+        return !origin.trim().equals(ALLOWED_ORIGIN, ignoreCase = true)
+    }
+
     private fun hasPathSeparators(name: String): Boolean = name.contains('/') || name.contains('\\')
 
     private fun corsText(status: Response.IStatus, message: String): Response =
@@ -197,6 +209,7 @@ class LocalHttpServer(
     companion object {
         const val BIND_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 17777
+        const val ALLOWED_ORIGIN = "http://$BIND_HOST:$DEFAULT_PORT"
         private const val SOCKET_READ_TIMEOUT = 5_000
         private val SAFE_FONT_STACK = Regex("^[A-Za-z0-9 _-]{1,64}$")
         private val SAFE_GLYPH_RANGE = Regex("^\\d+-\\d+\\.pbf$")

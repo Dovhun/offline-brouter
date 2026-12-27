@@ -1,10 +1,8 @@
 package com.offlinebrouter.storage
 
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -17,6 +15,7 @@ object PmtilesV3Codec {
 
     const val HEADER_SIZE = 127
     const val MAX_ROOT_DIR_BYTES = 16_257
+    const val MAX_GZIP_DECOMPRESS_BYTES = 16 * 1024 * 1024
     const val VERSION_3 = 3
     const val COMPRESSION_UNKNOWN = 0
     const val COMPRESSION_NONE = 1
@@ -222,12 +221,13 @@ object PmtilesV3Codec {
         GZIPOutputStream(baos).use { it.write(data) }
     }.toByteArray()
 
-    fun gzipDecompress(data: ByteArray): ByteArray =
-        GZIPInputStream(ByteArrayInputStream(data)).use { it.readBytes() }
+    fun gzipDecompress(data: ByteArray, maxBytes: Int = MAX_GZIP_DECOMPRESS_BYTES): ByteArray =
+        readGzipBounded(data, maxBytes)
 
     private fun readVarint(buf: ByteArray, pos: IntArray): Long {
         var result = 0L; var shift = 0
         while (pos[0] < buf.size) {
+            require(shift < 64) { "Varint overflow in PMTiles directory" }
             val b = buf[pos[0]++].toInt() and 0xFF
             result = result or ((b.toLong() and 0x7FL) shl shift)
             if ((b and 0x80) == 0) return result

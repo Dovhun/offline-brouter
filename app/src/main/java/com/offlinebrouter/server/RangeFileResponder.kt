@@ -136,7 +136,7 @@ object RangeFileResponder {
     }
 
     fun addCorsHeaders(response: Response): Response = response.apply {
-        addHeader("Access-Control-Allow-Origin", "*")
+        addHeader("Access-Control-Allow-Origin", LocalHttpServer.ALLOWED_ORIGIN)
         addHeader("Access-Control-Expose-Headers", EXPOSE_HEADERS)
     }
 

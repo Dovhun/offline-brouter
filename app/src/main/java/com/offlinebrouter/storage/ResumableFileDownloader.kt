@@ -40,11 +40,20 @@ object ResumableFileDownloader {
         tmpFile.delete() // Start clean for a new download invocation
 
         var lastError: IOException? = null
+        var rangeValidator: String? = null
         try {
             for (attempt in 0..maxRetries) {
                 currentCoroutineContext().ensureActive()
                 try {
-                    val done = executeAttempt(url, tmpFile, attempt, notFoundMessage, onProgress)
+                    val done = executeAttempt(
+                        url = url,
+                        tmpFile = tmpFile,
+                        attempt = attempt,
+                        rangeValidator = rangeValidator,
+                        onValidator = { rangeValidator = it },
+                        notFoundMessage = notFoundMessage,
+                        onProgress = onProgress,
+                    )
                     if (done) {
                         FileStoreRules.atomicReplace(tmpFile, targetFile)
                         return targetFile.length()
@@ -74,6 +83,8 @@ object ResumableFileDownloader {
         url: String,
         tmpFile: File,
         attempt: Int,
+        rangeValidator: String?,
+        onValidator: (String?) -> Unit,
         notFoundMessage: String,
         onProgress: (Long, Long) -> Unit,
     ): Boolean {
@@ -87,7 +98,10 @@ object ResumableFileDownloader {
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", "OfflineBRouter-Android/0.2")
                 setRequestProperty("Accept-Encoding", "identity")
-                if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
+                if (existingBytes > 0L) {
+                    setRequestProperty("Range", "bytes=$existingBytes-")
+                    if (!rangeValidator.isNullOrBlank()) setRequestProperty("If-Range", rangeValidator)
+                }
                 if (attempt > 0) setRequestProperty("Connection", "close")
             }
 
@@ -98,12 +112,17 @@ object ResumableFileDownloader {
                 val total = parseTotalFrom416(conn.getHeaderField("Content-Range"))
                 if (total != null && total == existingBytes) return true
                 tmpFile.delete()
+                onValidator(null)
                 throw IOException("Range mismatch (HTTP 416), restarting from 0")
             }
 
             val isPartial = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
             if (!isPartial && code != HttpURLConnection.HTTP_OK) {
                 throw IOException("HTTP $code from server")
+            }
+            if (!isPartial) {
+                if (existingBytes > 0L) tmpFile.delete()
+                onValidator(extractRangeValidator(conn))
             }
 
             val expectedTotal = if (isPartial) {
@@ -152,6 +171,12 @@ object ResumableFileDownloader {
             }
         }
         return if (contentLen > 0L) expectedStart + contentLen else -1L
+    }
+
+    private fun extractRangeValidator(conn: HttpURLConnection): String? {
+        val etag = conn.getHeaderField("ETag")?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.startsWith("W/", ignoreCase = true) }
+        return etag ?: conn.getHeaderField("Last-Modified")?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     private fun parseTotalFrom416(header: String?): Long? {
