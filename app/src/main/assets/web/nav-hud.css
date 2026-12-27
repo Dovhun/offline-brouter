@@ -1,0 +1,85 @@
+/* Foreground GPS & Compass HUD controls and route overlay */
+#nav-gps-btn {
+    position: fixed;
+    right: 18px;
+    bottom: 134px;
+    z-index: 1020;
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    border: 2px solid rgba(0, 0, 0, 0.14);
+    background: rgba(255, 255, 255, 0.96);
+    color: #495057;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#nav-gps-btn.mode-follow { background: #1a73e8; color: #ffffff; border-color: #ffffff; }
+#nav-gps-btn.mode-heading { background: #1b5e20; color: #ffffff; border-color: #ffffff; }
+#nav-gps-btn.panned { background: rgba(255, 255, 255, 0.96); color: #1a73e8; border-color: #1a73e8; }
+
+#nav-hud-pill {
+    position: fixed;
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1020;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: rgba(33, 37, 41, 0.88);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+}
+#nav-hud-pill.visible { display: flex; }
+#nav-hud-pill .nav-hud-sep { opacity: 0.45; }
+#nav-hud-offtrack {
+    display: none;
+    background: #d32f2f;
+    color: #ffffff;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+#nav-hud-offtrack.visible { display: inline-block; }
+
+.nav-user-marker { background: transparent !important; border: none !important; pointer-events: none; }
+.nav-user-wrap { position: relative; width: 64px; height: 64px; pointer-events: none; }
+.nav-heading-cone {
+    position: absolute;
+    inset: 0;
+    transform-origin: 32px 32px;
+    will-change: transform;
+}
+.nav-user-dot {
+    position: absolute;
+    left: 24px;
+    top: 24px;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background: #1a73e8;
+    border: 3px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* Keep bottom-right attribution cleanly to the left of the floating Data Manager FAB */
+.leaflet-bottom.leaflet-right .leaflet-control-attribution {
+    margin-right: 76px !important;
+    max-width: calc(100vw - 90px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

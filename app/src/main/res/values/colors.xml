@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#1B5E20</color>
+    <color name="brand_on_primary">#FFFFFF</color>
+    <color name="outlined_btn_text">#1B5E20</color>
+    <color name="outlined_btn_stroke">#1B5E20</color>
+    <color name="tonal_btn_bg">#E8F5E9</color>
+    <color name="tonal_btn_text">#1B5E20</color>
+    <color name="navbar_dark">#343A40</color>
+    <color name="surface_highlight">#E8F5E9</color>
+    <color name="text_secondary">#5F6368</color>
+    <color name="error_text">#B71C1C</color>
+</resources>

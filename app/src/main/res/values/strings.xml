@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Offline BRouter</string>
+    <string name="data_manager_title">Offline Data Manager</string>
+    <string name="data_manager_fab_desc">Manage offline maps, segments, and profiles</string>
+    <string name="tab_regions">Regions</string>
+    <string name="tab_profiles">Profiles</string>
+    <string name="tab_advanced">Advanced</string>
+    <string name="regions_current_area_header">Current Map Center</string>
+    <string name="battery_opt_banner_text">Щоб завантаження карт не обривалося при вимкненому екрані, дозвольте роботу без обмежень батареї.</string>
+    <string name="battery_opt_allow_btn">Дозволити</string>
+    <string name="regions_update_all">Update All</string>
+    <string name="regions_search_hint">Пошук області / Search…</string>
+    <string name="regions_update_desc">Update region map and routing</string>
+    <string name="regions_delete_desc">Delete region</string>
+    <string name="regions_outside_ukraine">Outside Ukraine</string>
+    <string name="regions_dl_viewport_combined">Download Current Viewport (Map + Routing)</string>
+    <string name="update_button">Update</string>
+    <string name="advanced_viewport_header">Custom Map Area (Outside Ukraine)</string>
+    <string name="advanced_dl_viewport">Download Current Map Viewport (z15 Map + Routing)</string>
+    <string name="advanced_local_pmtiles_header">Local .pmtiles Files (SAF &amp; Legacy)</string>
+    <string name="advanced_legacy_base_label">Legacy / SAF Base Map</string>
+    <string name="manual_tile_hint">Tile ID (e.g. E5_N45) or lat, lon</string>
+    <string name="download_button">Download</string>
+    <string name="cancel_button">Cancel</string>
+    <string name="clear_button">Clear</string>
+    <string name="installed_segments_header">Installed Segments</string>
+    <string name="no_segments_installed">No .rd5 segments installed yet. Download the tile for your region to route offline.</string>
+    <string name="tile_already_installed">Installed</string>
+    <string name="delete_segment_desc">Delete segment</string>
+    <string name="delete_profile_desc">Delete custom profile</string>
+    <string name="invalid_tile_input">Enter a valid 5° tile ID (e.g. E5_N45) or lat, lon coordinates.</string>
+    <string name="download_starting">Connecting to brouter.de…</string>
+    <string name="download_complete">Downloaded %1$s (%2$s)</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="server_starting">Starting offline routing engine…</string>
+
+    <string name="map_base_label">Base OSM Map</string>
+    <string name="map_contours_label">Contours / Relief Overlay</string>
+    <string name="map_not_loaded">Not loaded</string>
+    <string name="map_source_url_hint">Protomaps Source URL (auto if blank)</string>
+    <string name="map_resolving_url">Finding latest daily Protomaps build…</string>
+    <string name="map_import_base_saf">Import Base .pmtiles (SAF)</string>
+    <string name="map_import_contours_saf">Import Contours .pmtiles (SAF)</string>
+
+    <string name="profile_import_btn">Import Custom .brf Profile (SAF)</string>
+    <string name="profile_list_header">Available Routing Profiles</string>
+    <string name="profile_bundled_badge">Bundled (protected)</string>
+    <string name="profile_custom_badge">Custom imported</string>
+    <string name="profile_imported_ok">Imported profile: %1$s</string>
+    <string name="profile_import_failed">Import failed: %1$s</string>
+
+    <string name="export_dialog_title">Export Garmin Course</string>
+    <string name="export_course_name_hint">Course name</string>
+    <string name="garmin_name_preview">Garmin ASCII name: %1$s</string>
+    <string name="sport_auto">Auto</string>
+    <string name="sport_auto_fmt">Auto (%1$s)</string>
+    <string name="sport_hiking">Hiking</string>
+    <string name="sport_cycling">Cycling</string>
+    <string name="ble_upload_button">Send via Bluetooth (BLE)</string>
+    <string name="open_garmin_connect_button">Open in Garmin Connect (.FIT)</string>
+    <string name="open_with_chooser_title">Open Garmin Course (.FIT)</string>
+    <string name="share_fit_button">Share .FIT</string>
+    <string name="save_fit_button">Save .FIT to Device / Downloads</string>
+    <string name="share_gpx_button">Share .GPX</string>
+    <string name="export_no_route">Draw a route first</string>
+    <string name="export_parse_failed">Could not parse route geometry.</string>
+
+    <string name="ble_dialog_title">Send Course to Garmin (BLE)</string>
+    <string name="ble_connect_conflict_hint">Tip: Garmin Connect holds an exclusive BLE link and may auto-restart after Force Stop on Android 14–16. Long-press the Garmin Connect app icon → Pause app during offline upload.</string>
+    <string name="ble_force_stop_connect">Force Stop Garmin Connect</string>
+    <string name="ble_scan_nearby">Scan Nearby</string>
+    <string name="ble_scanning">Scanning…</string>
+    <string name="ble_scan_in_progress">Scanning for nearby Garmin devices…</string>
+    <string name="ble_scan_found_one">Found 1 nearby Garmin device</string>
+    <string name="ble_scan_found_many">Found %1$d nearby Garmin devices</string>
+    <string name="ble_scan_none">No new Garmin devices found (paired devices only advertise in Pair Phone mode)</string>
+    <string name="ble_show_other_devices">Show other paired devices (%1$d)</string>
+    <string name="ble_hide_other_devices">Hide other paired devices (%1$d)</string>
+    <string name="ble_devices_header">Paired / Nearby Garmin BLE Devices</string>
+    <string name="ble_no_devices">No paired Garmin BLE devices found. Pair Fenix 6 Pro or BLE_Edge 530 in Android Bluetooth settings, or tap Scan Nearby.</string>
+    <string name="ble_copy_debug_log">Copy BLE Debug Log</string>
+    <string name="ble_log_copied">BLE hex debug log copied to clipboard</string>
+    <string name="ble_perm_denied">Bluetooth permissions are required for direct BLE upload.</string>
+    <string name="ble_bluetooth_off">Turn on Bluetooth to send courses over BLE.</string>
+</resources>

@@ -1,0 +1,30 @@
+# Secrets & local signing (NEVER commit)
+keystore.properties
+*.keystore
+*.jks
+*.p12
+local.properties
+
+# Android build outputs & packages
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+
+# Gradle, Kotlin, IDE & native caches
+.gradle/
+.kotlin/
+.idea/
+*.iml
+.cxx/
+
+# Logs, temporary & OS files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Downloaded offline map & routing data
+*.pmtiles
+*.rd5

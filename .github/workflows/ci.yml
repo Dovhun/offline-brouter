@@ -1,0 +1,59 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
+        with:
+          node-version: '20'
+
+      - name: Syntax-check custom web JS
+        run: |
+          for f in app/src/main/assets/web/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Enforce 250-line cap on Kotlin and custom JS files
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt 250 ]; then
+              echo "::error file=$f::Exceeds 250-line cap ($lines lines)"
+              fail=1
+            fi
+          done < <(find app/src/main/java -type f -name '*.kt' | sort)
+
+          for f in app/src/main/assets/web/*.js; do
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt 250 ]; then
+              echo "::error file=$f::Exceeds 250-line cap ($lines lines)"
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+      - name: Run unit tests and assemble debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
