@@ -169,6 +169,28 @@ class PmtilesV3CodecTest {
         assertTrue("decodeDirectory must reject rawOffset=0 at i=0", rejected)
     }
 
+    @Test
+    fun gzipDecompressEnforcesByteLimitAndReadVarintRejectsShiftOverflow() {
+        val exact = ByteArray(1024) { 0x42 }
+        val exactGz = PmtilesV3Codec.gzipCompress(exact)
+        assertEquals(1024, PmtilesV3Codec.gzipDecompress(exactGz, maxBytes = 1024).size)
+
+        val overLimitErr = runCatching { PmtilesV3Codec.gzipDecompress(exactGz, maxBytes = 1023) }.exceptionOrNull()
+        assertTrue("Expected IllegalArgumentException above maxBytes", overLimitErr is IllegalArgumentException)
+
+        // Default 16 MB limit rejects gzip bomb (17 MB of zeros compresses to ~17 KB)
+        val bombGz = PmtilesV3Codec.gzipCompress(ByteArray(17 * 1024 * 1024))
+        val bombErr = runCatching { PmtilesV3Codec.gzipDecompress(bombGz) }.exceptionOrNull()
+        assertTrue("Default 16 MB gzip limit must reject oversized payload", bombErr is IllegalArgumentException)
+
+        // 11 continuation bytes trigger shift >= 64 overflow guard in readVarint
+        val overflowVarint = ByteArray(11) { 0x80.toByte() }.also { it[10] = 0x01 }
+        val varintErr = runCatching {
+            PmtilesV3Codec.decodeDirectory(overflowVarint, PmtilesV3Codec.COMPRESSION_NONE)
+        }.exceptionOrNull()
+        assertTrue("Varint shift >= 64 must throw IllegalArgumentException", varintErr is IllegalArgumentException)
+    }
+
     /** Verbatim mirror of pmtiles.js Ve() where rawOffset==0 at i==0 produces offset = -1. */
     private fun strictJsMirrorDecode(data: ByteArray): List<DirEntry> {
         var pos = 0
