@@ -1,0 +1,177 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and publish (e.g. v1.0.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Resolve and validate tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid release tag format: '$TAG' (expected vX.Y.Z or vX.Y.Z-prerelease)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $TAG"
+
+      - name: Checkout exact tag
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
+        with:
+          node-version: '20'
+
+      - name: Syntax-check custom web JS
+        run: |
+          for f in app/src/main/assets/web/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Run headless JS behavioral tests
+        run: |
+          set -e
+          shopt -s nullglob
+          tests=(app/src/test/js/*.test.js)
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::No JS test files found in app/src/test/js/"
+            exit 1
+          fi
+          for t in "${tests[@]}"; do
+            echo "Running $t"
+            node "$t"
+          done
+
+      - name: Enforce 250-line cap on Kotlin and custom JS files
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt 250 ]; then
+              echo "::error file=$f::Exceeds 250-line cap ($lines lines)"
+              fail=1
+            fi
+          done < <(find app/src/main/java -type f -name '*.kt' | sort)
+
+          for f in app/src/main/assets/web/*.js; do
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt 250 ]; then
+              echo "::error file=$f::Exceeds 250-line cap ($lines lines)"
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Validate secrets and decode keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${RELEASE_KEYSTORE_BASE64}" ] || missing+=("RELEASE_KEYSTORE_BASE64")
+          [ -n "${RELEASE_STORE_PASSWORD}" ] || missing+=("RELEASE_STORE_PASSWORD")
+          [ -n "${RELEASE_KEY_ALIAS}" ] || missing+=("RELEASE_KEY_ALIAS")
+          [ -n "${RELEASE_KEY_PASSWORD}" ] || missing+=("RELEASE_KEY_PASSWORD")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required release environment secrets: ${missing[*]}"
+            exit 1
+          fi
+          KEYSTORE_OUT="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_OUT"
+          chmod 600 "$KEYSTORE_OUT"
+          if [ ! -s "$KEYSTORE_OUT" ]; then
+            echo "::error::Decoded keystore file is empty"
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_OUT" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew assembleRelease --no-daemon
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "$SRC_APK" ]; then
+            echo "::error::Expected signed release APK not found at $SRC_APK"
+            exit 1
+          fi
+          cp "$SRC_APK" "$RUNNER_TEMP/brouter.apk"
+
+      - name: Verify APK signature and print checksum
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::Could not locate apksigner under '$SDK_ROOT/build-tools'"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/brouter.apk"
+          sha256sum "$RUNNER_TEMP/brouter.apk"
+          echo "APK size (bytes): $(stat -c%s "$RUNNER_TEMP/brouter.apk")"
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/brouter.apk" --clobber
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/brouter.apk" --title "$TAG" --generate-notes
+          fi
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/brouter.apk"
