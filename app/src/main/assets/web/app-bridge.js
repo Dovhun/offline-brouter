@@ -14,33 +14,14 @@
         window.OfflineBRouterMap = map;
         if (typeof map.on === 'function' && !map._offlineViewportBound) {
             map._offlineViewportBound = true;
-            map.on('moveend zoomend', pushViewportToNative);
+            map.on('load moveend zoomend', pushViewportToNative);
         }
         pushViewportToNative();
     }
 
-    function migrateRemovedLayers(hasBasePmtiles) {
-        try {
-            if (ML && ML.registerLegacyLayerIds) ML.registerLegacyLayerIds(hasBasePmtiles);
-            var raw = window.localStorage && ML && localStorage.getItem('map/activeLayers');
-            var list = raw && JSON.parse(raw);
-            if (!Array.isArray(list)) return;
-            var changed = false, migrated = [];
-            for (var i = 0; i < list.length; i++) {
-                var item = list[i];
-                if (ML.isRemovedLayer(item)) {
-                    changed = true;
-                    if (hasBasePmtiles && migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
-                } else if (item === ML.HYBRID_NAME) {
-                    changed = true;
-                    if (migrated.indexOf(ML.HYBRID_ID) === -1) migrated.push(ML.HYBRID_ID);
-                } else if (item === ML.BASE_NAME && hasBasePmtiles) {
-                    changed = true;
-                    if (migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
-                } else if (migrated.indexOf(item) === -1) migrated.push(item);
-            }
-            if (changed) localStorage.setItem('map/activeLayers', JSON.stringify(migrated));
-        } catch (_e) {}
+    function resolveActiveMap() {
+        if (!activeMap && window.BR && BR.debug && BR.debug.map) bindMainMap(BR.debug.map);
+        return activeMap;
     }
 
     if (window.L && L.Map && typeof L.Map.addInitHook === 'function') {
@@ -74,7 +55,7 @@
         BR.layersTab = function (layersConfig, baseLayers, overlays) {
             var status = ML.readInitialStatus();
             ML.pruneRemovedLayersConfig();
-            migrateRemovedLayers(!!status.base);
+            if (ML.migrateRemovedLayers) ML.migrateRemovedLayers(!!status.base);
             var token = ML.nextVersion();
             var ordered = {};
             if (status.base) {
@@ -137,7 +118,11 @@
     }
 
     function reloadOfflineLayers() {
-        if (!activeMap || !activeLayersControl || !ML) return;
+        resolveActiveMap();
+        if (!activeMap || !activeLayersControl || !ML) {
+            console.warn('[AppBridge] reloadOfflineLayers skipped: map or layersControl not ready');
+            return;
+        }
         fetch(ML.ORIGIN + '/api/layers').then(function (r) { return r.json(); }).then(function (status) {
             var token = ML.nextVersion();
             if (window.OfflinePmtilesMultiplexer) window.OfflinePmtilesMultiplexer.refresh(token);
@@ -168,7 +153,9 @@
             if (status.contours) {
                 ML.attachContoursOverlay(activeMap, activeLayersControl, token, null, function (l) { contoursLayer = l; }, true);
             }
-        }).catch(function () {});
+        }).catch(function (err) {
+            console.error('[AppBridge] reloadOfflineLayers failed:', err && err.message ? err.message : err);
+        });
     }
 
     function refreshProfiles(profilesArray) {
@@ -193,32 +180,40 @@
         if (window.$ && $('#profile-alternative').selectpicker) $('#profile-alternative').selectpicker('refresh');
     }
 
-    function getViewportState() {
-        var init = (window.BR && BR.conf && BR.conf.initialMapLocation) || [48.9226, 24.7111];
-        var center = { lat: init[0], lon: init[1] }, bounds = null;
-        if (activeMap && typeof activeMap.getCenter === 'function') {
-            var c = activeMap.getCenter();
+    function readLiveViewport() {
+        var map = resolveActiveMap();
+        if (!map || typeof map.getCenter !== 'function') return null;
+        try {
+            var c = map.getCenter();
             if (c && typeof c.wrap === 'function') c = c.wrap();
-            center = { lat: c.lat, lon: c.lng };
-            if (typeof activeMap.getBounds === 'function') {
-                var b = activeMap.getBounds();
-                bounds = {
-                    west: Math.max(-180, b.getWest()), south: Math.max(-85.05, b.getSouth()),
-                    east: Math.min(180, b.getEast()), north: Math.min(85.05, b.getNorth()),
-                };
+            if (!c || !isFinite(c.lat) || !isFinite(c.lng)) return null;
+            var bounds = null;
+            if (typeof map.getBounds === 'function') {
+                var b = map.getBounds();
+                bounds = { west: Math.max(-180, b.getWest()), south: Math.max(-85.05, b.getSouth()), east: Math.min(180, b.getEast()), north: Math.min(85.05, b.getNorth()) };
             }
-        }
-        return { lat: center.lat, lon: center.lon, bounds: bounds };
+            return { lat: c.lat, lon: c.lng, bounds: bounds };
+        } catch (_e) { return null; }
+    }
+
+    function getViewportState() {
+        var live = readLiveViewport();
+        if (live) return live;
+        var init = (window.BR && BR.conf && BR.conf.initialMapLocation) || [48.9226, 24.7111];
+        return { lat: init[0], lon: init[1], bounds: null };
     }
 
     function pushViewportToNative() {
         try {
             if (!window.AndroidBridge || typeof AndroidBridge.updateViewport !== 'function') return;
-            var st = getViewportState();
+            var st = readLiveViewport();
+            if (!st) return;
             if (st.bounds) AndroidBridge.updateViewport(st.lat, st.lon, st.bounds.west, st.bounds.south, st.bounds.east, st.bounds.north);
             else AndroidBridge.updateViewport(st.lat, st.lon, NaN, NaN, NaN, NaN);
         } catch (_e) {}
     }
+
+    resolveActiveMap();
 
     window.OfflineBRouterBridge = {
         getMapCenter: function () { var s = getViewportState(); return { lat: s.lat, lon: s.lon }; },
