@@ -1,4 +1,5 @@
 import org.gradle.api.GradleException
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -14,15 +15,18 @@ val keystoreProps = Properties().apply {
     }
 }
 
-fun resolveSigningProp(propKey: String, envKey: String): String? =
-    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotBlank() }
-        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotBlank() }
+fun resolveSigningProp(envKey: String, propKey: String): String? =
+    System.getenv(envKey)?.trim()?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotBlank() }
 
-val releaseStorePath = resolveSigningProp("storeFile", "RELEASE_STORE_FILE")
-val releaseStorePassword = resolveSigningProp("storePassword", "RELEASE_STORE_PASSWORD")
-val releaseKeyAlias = resolveSigningProp("keyAlias", "RELEASE_KEY_ALIAS")
-val releaseKeyPassword = resolveSigningProp("keyPassword", "RELEASE_KEY_PASSWORD")
-val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }?.takeIf { it.isFile }
+val releaseStorePath = resolveSigningProp("KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = resolveSigningProp("KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = resolveSigningProp("KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = resolveSigningProp("KEY_PASSWORD", "keyPassword")
+val releaseStoreFile = releaseStorePath?.let { path ->
+    val candidate = File(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}?.takeIf { it.isFile }
 val hasAnySigningInput = keystorePropsFile.isFile ||
     releaseStorePath != null ||
     releaseStorePassword != null ||
@@ -36,13 +40,13 @@ val hasReleaseSigning = releaseStoreFile != null &&
 if (hasAnySigningInput && !hasReleaseSigning) {
     val problems = buildList {
         if (releaseStorePath == null) {
-            add("storeFile / RELEASE_STORE_FILE (missing)")
+            add("KEYSTORE_PATH / storeFile (missing)")
         } else if (releaseStoreFile == null) {
-            add("storeFile / RELEASE_STORE_FILE (file not found)")
+            add("KEYSTORE_PATH / storeFile (file not found)")
         }
-        if (releaseStorePassword == null) add("storePassword / RELEASE_STORE_PASSWORD (missing)")
-        if (releaseKeyAlias == null) add("keyAlias / RELEASE_KEY_ALIAS (missing)")
-        if (releaseKeyPassword == null) add("keyPassword / RELEASE_KEY_PASSWORD (missing)")
+        if (releaseStorePassword == null) add("KEYSTORE_PASSWORD / storePassword (missing)")
+        if (releaseKeyAlias == null) add("KEY_ALIAS / keyAlias (missing)")
+        if (releaseKeyPassword == null) add("KEY_PASSWORD / keyPassword (missing)")
     }
     throw GradleException(
         "Incomplete or invalid release signing configuration: ${problems.joinToString(", ")}",
