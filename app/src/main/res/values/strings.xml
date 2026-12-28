@@ -37,6 +37,13 @@
     <string name="regions_deleted_fmt">Deleted %1$s</string>
     <string name="regions_deleted_with_orphans_fmt">Deleted %1$s (+%2$d unused routing tile(s))</string>
     <string name="regions_custom_viewport_label">Custom Map Viewport</string>
+    <string name="regions_included_badge">Included</string>
+    <string name="regions_row_covered_fmt">Map ✓ (via %1$s) • %2$s</string>
+    <string name="regions_row_duplicate_fmt">Map %1$s • %2$s • Duplicate (in %3$s)</string>
+    <string name="regions_status_duplicate_fmt">Duplicate (%1$s) • included in %2$s • %3$s</string>
+    <string name="regions_installed_summary_with_dups_one">%1$d installed (1 duplicate, %2$s) • %3$s total</string>
+    <string name="regions_installed_summary_with_dups_many">%1$d installed (%2$d duplicates, %3$s) • %4$s total</string>
+    <string name="regions_update_target_fmt">Update %1$s</string>
     <string name="update_button">Update</string>
 
     <string name="advanced_viewport_header">Custom Map Area (Outside Ukraine)</string>
