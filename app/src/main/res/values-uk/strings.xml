@@ -37,6 +37,13 @@
     <string name="regions_deleted_fmt">Видалено: %1$s</string>
     <string name="regions_deleted_with_orphans_fmt">Видалено: %1$s (+%2$d зайвих .rd5)</string>
     <string name="regions_custom_viewport_label">Область карти</string>
+    <string name="regions_included_badge">Включено</string>
+    <string name="regions_row_covered_fmt">Карта ✓ (у складі «%1$s») • %2$s</string>
+    <string name="regions_row_duplicate_fmt">Карта %1$s • %2$s • Дублікат (у «%3$s»)</string>
+    <string name="regions_status_duplicate_fmt">Дублікат (%1$s) • вже є у «%2$s» • %3$s</string>
+    <string name="regions_installed_summary_with_dups_one">Встановлено: %1$d (1 дублікат, %2$s) • разом %3$s</string>
+    <string name="regions_installed_summary_with_dups_many">Встановлено: %1$d (дублікатів: %2$d, %3$s) • разом %4$s</string>
+    <string name="regions_update_target_fmt">Оновити «%1$s»</string>
     <string name="update_button">Оновити</string>
 
     <string name="advanced_viewport_header">Довільна область карти (за межами України)</string>

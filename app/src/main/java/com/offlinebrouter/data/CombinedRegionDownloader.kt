@@ -115,7 +115,7 @@ class CombinedRegionDownloader(
     ): OpResult = withContext(Dispatchers.IO) {
         val ctx = lctx()
         val currentLang = lang()
-        val installed = regionStorage.listInstalledRegions()
+        val installed = RegionCoverageResolver.regionsToUpdate(regionStorage.listInstalledRegions())
         if (installed.isEmpty()) return@withContext OpResult(ctx.getString(R.string.dl_summary_no_regions), mapsChanged = false)
 
         val catalogIds = installed.mapNotNull { r -> UkraineRegionsCatalog.findById(r.regionId)?.id }
