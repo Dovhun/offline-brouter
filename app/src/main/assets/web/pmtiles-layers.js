@@ -36,7 +36,9 @@
                 styleCache = JSON.parse(xhr.responseText);
                 return JSON.parse(JSON.stringify(styleCache));
             }
-        } catch (_e) {
+            console.error('[PMTilesLayers] outdoor.json HTTP', xhr.status);
+        } catch (err) {
+            console.error('[PMTilesLayers] outdoor.json load failed:', err && err.message ? err.message : err);
             return null;
         }
         return null;
@@ -75,7 +77,10 @@
     }
 
     function createBasePmtilesLayer(token) {
-        if (!window.L || typeof L.maplibreGL !== 'function') return null;
+        if (!window.L || typeof L.maplibreGL !== 'function') {
+            console.error('[PMTilesLayers] L.maplibreGL unavailable');
+            return null;
+        }
         var style = loadOutdoorStyleSync();
         if (!style || !style.sources || !style.sources.protomaps) return null;
         style.sources.protomaps.url = baseVectorUrl(token);
@@ -94,7 +99,10 @@
     }
 
     function createEsriHybridLayer(token, hasBasePmtiles) {
-        if (!window.L || typeof L.maplibreGL !== 'function' || !window.OfflineHybridStyle) return null;
+        if (!window.L || typeof L.maplibreGL !== 'function' || !window.OfflineHybridStyle) {
+            console.error('[PMTilesLayers] hybrid dependencies unavailable');
+            return null;
+        }
         var outdoorStyle = hasBasePmtiles ? loadOutdoorStyleSync() : null;
         var sourceUrl = hasBasePmtiles ? baseVectorUrl(token) : null;
         var style = window.OfflineHybridStyle.buildHybridStyle(outdoorStyle, sourceUrl);
@@ -169,6 +177,15 @@
             spliceId(cl.defaultBaseLayers, 'Stamen.Terrain');
             spliceId(cl.leafletProvidersIncludeList, 'Stamen.Terrain');
             if (cl.tree && cl.tree['base-layers']) spliceId(cl.tree['base-layers']['worldwide-international'], 'Stamen.Terrain');
+            if (typeof cl.getPropertyOverrides === 'function' && !cl.getPropertyOverrides._stamenPruned) {
+                var origOverrides = cl.getPropertyOverrides;
+                cl.getPropertyOverrides = function () {
+                    var res = origOverrides.apply(this, arguments);
+                    if (res && Object.prototype.hasOwnProperty.call(res, 'Stamen.Terrain')) delete res['Stamen.Terrain'];
+                    return res;
+                };
+                cl.getPropertyOverrides._stamenPruned = true;
+            }
         }
         if (window.BR && BR.layerIndex) delete BR.layerIndex['Stamen.Terrain'];
         try {

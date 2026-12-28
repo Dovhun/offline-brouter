@@ -112,10 +112,34 @@
         return tokens.indexOf(ML.CONTOURS_ID) !== -1 || tokens.indexOf(ML.CONTOURS_NAME) !== -1;
     }
 
+    function migrateRemovedLayers(hasBasePmtiles) {
+        try {
+            registerLegacyLayerIds(hasBasePmtiles);
+            var list = readSavedActiveLayers();
+            if (!list.length) return;
+            var changed = false, migrated = [];
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i];
+                if (ML.isRemovedLayer(item)) {
+                    changed = true;
+                    if (hasBasePmtiles && migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
+                } else if (item === ML.HYBRID_NAME) {
+                    changed = true;
+                    if (migrated.indexOf(ML.HYBRID_ID) === -1) migrated.push(ML.HYBRID_ID);
+                } else if (item === ML.BASE_NAME && hasBasePmtiles) {
+                    changed = true;
+                    if (migrated.indexOf(ML.BASE_ID) === -1) migrated.push(ML.BASE_ID);
+                } else if (migrated.indexOf(item) === -1) migrated.push(item);
+            }
+            if (changed) localStorage.setItem('map/activeLayers', JSON.stringify(migrated));
+        } catch (_e) {}
+    }
+
     ML.SAVED_BASE_KEY = SAVED_BASE_KEY;
     ML.parseHashLayerTokens = parseHashLayerTokens;
     ML.readSavedBaseKey = readSavedBaseKey;
     ML.registerLegacyLayerIds = registerLegacyLayerIds;
+    ML.migrateRemovedLayers = migrateRemovedLayers;
     ML.installHashFallbackGuard = installHashFallbackGuard;
     ML.bindBaseLayerPersistence = bindBaseLayerPersistence;
     ML.hasSavedOrHashBaseLayer = hasSavedOrHashBaseLayer;
@@ -127,6 +151,7 @@
         readSavedBaseKey: readSavedBaseKey,
         resolveSavedBaseEntry: resolveSavedBaseEntry,
         registerLegacyLayerIds: registerLegacyLayerIds,
+        migrateRemovedLayers: migrateRemovedLayers,
         installHashFallbackGuard: installHashFallbackGuard,
         bindBaseLayerPersistence: bindBaseLayerPersistence,
         hasSavedOrHashBaseLayer: hasSavedOrHashBaseLayer,
